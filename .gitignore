@@ -73,3 +73,6 @@ spc.exe
 
 # config parse cache
 /.spc.cache.php
+
+# AI design draft
+/design/**

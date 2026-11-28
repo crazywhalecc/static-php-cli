@@ -27,6 +27,12 @@ class swoole extends PhpExtensionPackage
     #[Validate]
     public function validate(PackageInstaller $installer): void
     {
+        // Swoole refuses to build against PHP 8.6: upstream still raises
+        // "#error require PHP version 8.5 or earlier" (even on its master branch).
+        if (php::getPHPVersionID() >= 80600 && getenv('SPC_SKIP_PHP_VERSION_CHECK') !== 'yes') {
+            throw new WrongUsageException('Swoole does not support PHP 8.6 yet (upstream requires PHP 8.5 or earlier); build with PHP 8.5 or set SPC_SKIP_PHP_VERSION_CHECK=yes to try anyway.');
+        }
+
         // swoole-hook-odbc conflicts with pdo_odbc
         if ($installer->getPhpExtensionPackage('swoole-hook-odbc') && $installer->getPhpExtensionPackage('pdo_odbc')?->isBuildStatic()) {
             throw new WrongUsageException('swoole-hook-odbc provides pdo_odbc, if you enable odbc hook for swoole, you must remove pdo_odbc extension.');
@@ -46,6 +52,8 @@ class swoole extends PhpExtensionPackage
     #[PatchDescription('Fix maximum version check for Swoole 6.2')]
     public function patchBeforeMake(): void
     {
+        // Older Swoole 6.2 releases used "PHP_VERSION_ID > 80500", which also rejected
+        // PHP 8.5 patch releases; only the 8.6 boundary should be rejected.
         FileSystem::replaceFileStr($this->getBuildDir() . '/ext-src/php_swoole_private.h', 'PHP_VERSION_ID > 80500', 'PHP_VERSION_ID >= 80600');
     }
 

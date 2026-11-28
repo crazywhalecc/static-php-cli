@@ -59,7 +59,7 @@ Patch files live in `src/globals/patch/php-src-patches/`. A name may have an unv
 
 The directory also contains non-default or conditionally selected patches such as `comctl32`, `phar`, and `static_opcache`. A missing compatible patch or a failed `patch -p1` application stops the build with `PatchException`.
 
-For PHP 7.4, 8.0, and 8.1, `patchPhpSrc()` additionally applies the PHP security team's official minimal backports for CVE-2026-109618 and CVE-2026-109619 (`php2shell_74.patch`, `php2shell_80.patch`, and `php2shell_81.patch`). This happens even on PHP 7.4, which otherwise skips the `SPC_MICRO_PATCHES` set. Patched PHP 8.2 and later releases (PHP 8.2.35, 8.3.36, 8.4.27, 8.5.12, and later) already contain the complete upstream fix and are not patched, so request the latest patch release for those branches. The EOL backports are minimal mitigations rather than the full fix shipped in PHP 8.2.35 and later.
+For PHP 7.4, 8.0, and 8.1, `patchPhpSrc()` additionally applies the PHP security team's official minimal backports for CVE-2026-109618 and CVE-2026-109619 (`php2shell_74.patch`, `php2shell_80.patch`, and `php2shell_81.patch`). This happens even on PHP 7.4, which otherwise skips the `SPC_MICRO_PATCHES` set. Patched PHP 8.2 and later releases (PHP 8.2.35, 8.3.36, 8.4.27, 8.5.12, 8.6.0, and later) already contain the complete upstream fix and are not patched, so request the latest patch release for those branches. The EOL backports are minimal mitigations rather than the full fix shipped in PHP 8.2.35 and later.
 
 ## Common Build-Time Changes
 
@@ -93,6 +93,10 @@ Linux and macOS builds apply the following target-aware changes:
 | Every Unix PHP build | `build/php.m4` and extension `config.m4` files | Replaces `PKG_CHECK_MODULES` with `PKG_CHECK_MODULES_STATIC` so dependency checks include private static link requirements |
 | PHP 8.3.x | `build/php.m4` | Applies the AVX-512 configure-cache compatibility patch used before PHP 8.4 |
 | PHP older than 8.3 | generated `configure` | Uses the supported `-std=gnu17` probe instead of the newer `-std=gnu23` probe |
+| PHP 8.6 and later | generated `configure` | Rewrites `--with-pic` to `--enable-pic`, the spelling PHP 8.6 expects |
+| PHP 8.6 and later | `main/php.h` | Appends guarded definitions of long-deprecated macros removed in PHP 8.6 (such as `XtOffsetOf`, `ZVAL_IS_NULL`, and `INI_INT`) so third-party extensions still compile into a static build |
+| PHP 8.6 and later, external extension sources | extension sources | Replaces `XtOffsetOf` with `offsetof` in extension sources that carry their own copy of the macro |
+| PHP 8.6 and later with `php-embed` | generated `configure` | Also enables the CLI SAPI, because PHP 8.6 links the CLI objects into `libphp` for `do_php_cli()` |
 | Dynamically linked musl target | `TSRM/TSRM.h` | Gives the main TSRM TLS cache symbol default visibility so shared extensions using the `initial-exec` TLS model can load |
 | Linux | generated `Makefile` | Normalizes accidental `//lib` paths to `/lib` |
 | Linux with Zig | generated `Makefile` | Uses the host `cc` for `BUILD_CC` instead of `zig-cc`, preventing host tools such as minilua from being built for the target environment |
@@ -109,24 +113,27 @@ Windows requires more extensive build-system changes because PHP's upstream Wind
 | Stage or condition | Modification |
 |---|---|
 | Before `buildconf.bat` | Removes the shared `dllmain.c` object from the relevant Windows core build rule, then applies the versioned patch set |
+| PHP 8.6 and later | Appends guarded definitions of long-deprecated macros removed in PHP 8.6 to `main/php.h` so third-party extensions compiled statically keep building |
 | Missing `win32/wsyslog.h` | Generates a compatibility header with the event IDs defined by `win32/build/wsyslog.mc` |
 | PHP 8.1.x | Moves the Fiber assembly objects from linker flags to the assembly object list so they participate in static linking |
-| Detected Visual Studio | Rewrites `win32/build/confutils.js` so supported Visual Studio installations report the correct PHP toolset name |
+| Detected Visual Studio | Rewrites `win32/build/confutils.js` so supported Visual Studio installations report the correct PHP toolset name; PHP 8.6 and later report Visual Studio 2026 as `VS18` |
 | After `buildconf.bat` | Disables the generated `configure.js` PHP SDK version check because v3 uses MSVC plus its managed MSYS2 environment instead of PHP SDK binary tools |
 | `--enable-micro-win32` | Defines `PHP_MICRO_WIN32_NO_CONSOLE` in `sapi/micro/php_micro.c`; a backup is restored when the option is no longer active |
 | CLI build | Rewrites the generated `php.exe` rule to link PHP core, the CLI SAPI, static extensions, assembly objects, and static libraries directly; also places `buildroot/include` flags before extension flags |
 | CGI build | Rewrites the generated `php-cgi.exe` rule for static linking and removes the duplicate `ZEND_TSRMLS_CACHE_DEFINE()` from the CGI source |
 | Micro build | Adds the Fiber assembly prerequisites needed by the generated micro target and supplies the static library set |
 | Embed build | Rewrites the generated embed target so `phpNembed.lib` (for example, `php8embed.lib`) contains the embed SAPI, PHP core, static extensions, and assembly objects instead of being only an import library |
+| PHP 8.6 and later with embed | Also enables the CLI SAPI in `configure.bat`, because PHP 8.6 links the CLI objects into `libphp` for `do_php_cli()` |
 
 The final embed change is also what makes the Windows FrankenPHP build possible: FrankenPHP links the self-contained embed library through CGO with Clang/LLD. Unix FrankenPHP does not apply a separate php-src patch; it consumes the Unix `php-embed` library produced by the normal PHP target.
 
 ## Conditional Extension Patches
 
-Extension package classes may modify their source under `php-src/ext/<name>` when that extension is resolved. Two cross-cutting examples are:
+Extension package classes may modify their source under `php-src/ext/<name>` when that extension is resolved. Three cross-cutting examples are:
 
 - **Opcache**: `ext-opcache` applies a version-specific static Opcache patch for PHP 8.0–8.4.x. It uses dedicated legacy patches before PHP 8.2.23 and PHP 8.3.11, and otherwise uses the versioned `static_opcache` patch. PHP 8.5 and later support the required static path without this patch.
 - **PHAR for micro**: the Unix micro hook described above is applied only when `ext-phar` participates in the build and is reversed after the micro binary is produced.
+- **Swoole**: `ext-swoole` corrects a maximum-PHP-version check in older Swoole 6.2 sources that also rejected PHP 8.5 patch releases. Swoole itself still refuses PHP 8.6 and is not ported to the PHP 8.6 stream/arginfo APIs, so resolving `ext-swoole` for PHP 8.6 fails with a validation error; `SPC_SKIP_PHP_VERSION_CHECK=yes` bypasses that check for experiments.
 
 Other extension classes contain narrower compatibility changes for particular PHP, compiler, dependency-library, or operating-system versions. They are deliberately kept next to that extension's build logic in `src/Package/Extension/`, rather than added to the global PHP patch set. Search for `#[PatchDescription]` to review the current annotated inventory.
 
