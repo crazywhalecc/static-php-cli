@@ -54,8 +54,7 @@ class PhpRelease implements DownloadTypeInterface, ValidatorInterface, CheckUpda
             return false;
         }
 
-        $path = DOWNLOAD_PATH . "/{$result->filename}";
-        $hash = hash_file('sha256', $path);
+        $hash = $result->verifySha256($this->sha256);
         if ($hash !== $this->sha256) {
             logger()->error("SHA256 checksum mismatch for {$name}: expected {$this->sha256}, got {$hash}");
             return false;

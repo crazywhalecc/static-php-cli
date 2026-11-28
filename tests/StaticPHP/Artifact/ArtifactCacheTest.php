@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use StaticPHP\Artifact\Artifact;
 use StaticPHP\Artifact\ArtifactCache;
 use StaticPHP\Artifact\Downloader\DownloadResult;
+use StaticPHP\Exception\DownloaderException;
 use StaticPHP\Exception\SPCInternalException;
 
 /**
@@ -146,6 +147,38 @@ class ArtifactCacheTest extends TestCase
         $cache = new ArtifactCache($this->cacheFile);
 
         $this->assertFalse($cache->isSourceDownloaded('my-pkg'));
+    }
+
+    public function testCacheReadsBothVerifiedSha256AndLegacySha1(): void
+    {
+        $filename = 'checksum-test-' . bin2hex(random_bytes(8)) . '.tar.gz';
+        $path = DOWNLOAD_PATH . '/' . $filename;
+        if (!is_dir(DOWNLOAD_PATH)) {
+            mkdir(DOWNLOAD_PATH, 0755, true);
+        }
+        file_put_contents($path, 'download fixture');
+        try {
+            $cache = new ArtifactCache($this->cacheFile);
+            $cache->lock('legacy', 'source', DownloadResult::archive($filename, []));
+            $download = DownloadResult::archive($filename, []);
+            $hash = hash('sha256', 'download fixture');
+            $this->assertSame($hash, $download->verifySha256($hash));
+            $cache->lock('verified', 'source', $download);
+
+            $cache = new ArtifactCache($this->cacheFile);
+            $this->assertSame(hash('sha1', 'download fixture'), $cache->getSourceInfo('legacy')['hash']);
+            $this->assertSame($hash, $cache->getSourceInfo('verified')['hash']);
+            $this->assertTrue($cache->isSourceDownloaded('legacy', true));
+            $this->assertTrue($cache->isSourceDownloaded('verified', true));
+
+            file_put_contents($path, 'changed contents of a different length');
+            $this->assertFalse($cache->isSourceDownloaded('legacy', true));
+            $this->assertFalse($cache->isSourceDownloaded('verified', true));
+            $this->expectException(DownloaderException::class);
+            $cache->lock('changed', 'source', $download);
+        } finally {
+            unlink($path);
+        }
     }
 
     // ==================== isBinaryDownloaded ====================

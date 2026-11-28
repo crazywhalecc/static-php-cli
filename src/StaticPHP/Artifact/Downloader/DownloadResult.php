@@ -9,6 +9,9 @@ use StaticPHP\Util\FileSystem;
 
 class DownloadResult
 {
+    /** @var null|array{hash: string, stat: array} */
+    private ?array $verified_sha256 = null;
+
     /**
      * @param string      $cache_type Type of cache: 'archive', 'git', or 'local'
      * @param null|string $filename   Filename for archive type
@@ -163,6 +166,48 @@ class DownloadResult
             array_merge($this->metadata, [$key => $value]),
             $this->downloader,
         );
+    }
+
+    /**
+     * Hash the downloaded file and remember a matching digest for the cache.
+     *
+     * @internal
+     */
+    public function verifySha256(string $expected): false|string
+    {
+        $this->verified_sha256 = null;
+        $path = DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $this->filename;
+        $before = self::fileIdentity($path);
+        $hash = hash_file('sha256', $path);
+        if ($hash === $expected) {
+            if ($before === null || $before !== self::fileIdentity($path)) {
+                throw new DownloaderException("Download changed while being verified: {$path}");
+            }
+            $this->verified_sha256 = ['hash' => $hash, 'stat' => $before];
+        }
+        return $hash;
+    }
+
+    /**
+     * @internal
+     */
+    public function getVerifiedSha256(string $path): ?string
+    {
+        if ($this->verified_sha256 === null) {
+            return null;
+        }
+        if ($this->verified_sha256['stat'] !== self::fileIdentity($path)) {
+            throw new DownloaderException("Verified download changed before it could be cached: {$path}");
+        }
+        return $this->verified_sha256['hash'];
+    }
+
+    /** @return null|array{int, int, int, int, int} */
+    private static function fileIdentity(string $path): ?array
+    {
+        clearstatcache(true, $path);
+        $stat = @stat($path);
+        return $stat === false ? null : [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime']];
     }
 
     /**

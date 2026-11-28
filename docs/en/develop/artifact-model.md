@@ -477,3 +477,7 @@ public function downBinary(ArtifactDownloader $downloader, Artifact $artifact): 
     // ... append the filename computed at runtime and download
 }
 ```
+
+## Download cache
+
+For a file verified against a published SHA-256 checksum, StaticPHP stores the verified SHA-256 digest in the download cache and reuses it for later integrity checks. Existing SHA-1 entries remain readable without migration. Downloads without a verified SHA-256 continue to use SHA-1 for cache integrity checks.

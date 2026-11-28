@@ -474,3 +474,6 @@ public function downBinary(ArtifactDownloader $downloader, Artifact $artifact): 
 }
 ```
 
+## 下载缓存
+
+对于已经通过发布方 SHA-256 校验和验证的文件，StaticPHP 会将验证过的 SHA-256 摘要写入下载缓存，供后续完整性检查使用。现有 SHA-1 缓存记录无需迁移即可继续读取。未通过 SHA-256 验证的下载仍使用 SHA-1 检查缓存完整性。

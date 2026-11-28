@@ -117,7 +117,7 @@ class GitHubRelease implements DownloadTypeInterface, ValidatorInterface, CheckU
         }
 
         if ($this->sha256 !== '') {
-            $calculated_hash = hash_file('sha256', DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $result->filename);
+            $calculated_hash = $result->verifySha256($this->sha256);
             if ($this->sha256 !== $calculated_hash) {
                 logger()->error("Hash mismatch for downloaded GitHub release asset of {$name}: expected {$this->sha256}, got {$calculated_hash}");
                 return false;

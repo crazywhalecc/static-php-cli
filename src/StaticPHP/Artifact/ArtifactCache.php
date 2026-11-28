@@ -19,6 +19,7 @@ class ArtifactCache
      *         dirname?: string,
      *         extract: null|'&custom'|string,
      *         hash: null|string,
+     *         hash_algorithm?: 'sha256',
      *         time: int,
      *         downloader: null|string
      *     },
@@ -30,6 +31,7 @@ class ArtifactCache
      *             dirname?: string,
      *             extract: null|'&custom'|string,
      *             hash: null|string,
+     *             hash_algorithm?: 'sha256',
      *             time: int,
      *             version?: null|string,
      *             downloader: null|string
@@ -103,30 +105,23 @@ class ArtifactCache
             ];
         }
         $obj = null;
-        if ($download_result->cache_type === 'archive') {
+        if ($download_result->cache_type === 'archive' || $download_result->cache_type === 'file') {
+            $path = DOWNLOAD_PATH . '/' . $download_result->filename;
+            $sha256 = $download_result->getVerifiedSha256($path);
             $obj = [
                 'lock_type' => $lock_type,
-                'cache_type' => 'archive',
+                'cache_type' => $download_result->cache_type,
                 'filename' => $download_result->filename,
                 'extract' => $download_result->extract,
-                'hash' => sha1_file(DOWNLOAD_PATH . '/' . $download_result->filename),
+                'hash' => $sha256 ?? sha1_file($path),
                 'time' => time(),
                 'version' => $download_result->version,
                 'config' => $download_result->config,
                 'downloader' => $download_result->downloader,
             ];
-        } elseif ($download_result->cache_type === 'file') {
-            $obj = [
-                'lock_type' => $lock_type,
-                'cache_type' => 'file',
-                'filename' => $download_result->filename,
-                'extract' => $download_result->extract,
-                'hash' => sha1_file(DOWNLOAD_PATH . '/' . $download_result->filename),
-                'time' => time(),
-                'version' => $download_result->version,
-                'config' => $download_result->config,
-                'downloader' => $download_result->downloader,
-            ];
+            if ($sha256 !== null) {
+                $obj['hash_algorithm'] = 'sha256';
+            }
         } elseif ($download_result->cache_type === 'git') {
             $obj = [
                 'lock_type' => $lock_type,
@@ -322,7 +317,11 @@ class ArtifactCache
                 file_exists(DOWNLOAD_PATH . '/' . $object['filename']) &&
                 (!$compare_hash || (
                     isset($object['hash']) &&
-                    sha1_file(DOWNLOAD_PATH . '/' . $object['filename']) === $object['hash']
+                    match ($object['hash_algorithm'] ?? 'sha1') {
+                        'sha1' => sha1_file(DOWNLOAD_PATH . '/' . $object['filename']),
+                        'sha256' => hash_file('sha256', DOWNLOAD_PATH . '/' . $object['filename']),
+                        default => false,
+                    } === $object['hash']
                 )),
             'git' => isset($object['dirname']) &&
                 is_dir(DOWNLOAD_PATH . '/' . $object['dirname'] . '/.git') &&
