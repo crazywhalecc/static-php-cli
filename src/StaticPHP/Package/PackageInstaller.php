@@ -289,7 +289,7 @@ class PackageInstaller
                     $this->tracker?->startTracking($package, 'build');
 
                     if ($is_to_build && ($this->options['pack-mode'] ?? false) === true) {
-                        $dirdiff = new DirDiff(BUILD_ROOT_PATH, false);
+                        $dirdiff = $this->tracker?->copySnapshot() ?? new DirDiff(BUILD_ROOT_PATH, false);
                         ApplicationContext::set(DirDiff::class, $dirdiff);
                     }
                     /** @var LibraryPackage $package */

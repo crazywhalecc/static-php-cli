@@ -42,6 +42,16 @@ class BuildRootTracker
     }
 
     /**
+     * Copy the current snapshot so packaging can reuse the baseline and reset its copy independently.
+     *
+     * @internal
+     */
+    public function copySnapshot(): ?DirDiff
+    {
+        return $this->current_diff === null ? null : clone $this->current_diff;
+    }
+
+    /**
      * Stop tracking and record the changes.
      */
     public function stopTracking(): void
