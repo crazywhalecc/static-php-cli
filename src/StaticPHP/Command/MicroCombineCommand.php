@@ -12,6 +12,8 @@ use Symfony\Component\Console\Input\InputOption;
 #[AsCommand('micro:combine', 'Combine micro.sfx and php code together')]
 class MicroCombineCommand extends BaseCommand
 {
+    private const int STREAM_THRESHOLD = 128 * 1024 * 1024;
+
     public function configure(): void
     {
         $this->addArgument('file', InputArgument::REQUIRED, 'The php or phar file to be combined');
@@ -86,12 +88,13 @@ class MicroCombineCommand extends BaseCommand
         }
         // 8. Combine !
         $output = FileSystem::isRelativePath($output) ? (WORKING_DIR . '/' . $output) : $output;
-        $file_target = file_get_contents($micro_file) . $ini_part . file_get_contents($file);
         if (PHP_OS_FAMILY === 'Windows' && !str_ends_with(strtolower($output), '.exe')) {
             $output .= '.exe';
         }
         $output = FileSystem::convertPath($output);
-        $result = file_put_contents($output, $file_target);
+        $result = $this->shouldStream($micro_file, $file, $output)
+            ? $this->streamToNewFile($micro_file, $ini_part, $file, $output)
+            : file_put_contents($output, file_get_contents($micro_file) . $ini_part . file_get_contents($file));
         if ($result === false) {
             $this->output->writeln('<error>Combine failed.</error>');
             return static::FAILURE;
@@ -100,6 +103,49 @@ class MicroCombineCommand extends BaseCommand
         chmod($output, 0755);
         $this->output->writeln('<info>Combine success! Binary file: ' . $output . '</info>');
         return static::SUCCESS;
+    }
+
+    private function shouldStream(string $micro, string $payload, string $output): bool
+    {
+        // Keep existing destinations on the original path to preserve link and overwrite behavior.
+        return PHP_OS_FAMILY !== 'Windows' && is_executable('/bin/cat')
+            && !file_exists($output) && !is_link($output)
+            && is_file($micro) && realpath($micro) !== false && realpath($payload) !== false
+            && (int) filesize($micro) + (int) filesize($payload) >= self::STREAM_THRESHOLD;
+    }
+
+    private function streamToNewFile(string $micro, string $ini, string $payload, string $output): bool
+    {
+        $dir = realpath(dirname($output));
+        if ($dir === false) {
+            return false;
+        }
+        $temporary = tempnam($dir, '.spc-micro-');
+        if ($temporary === false) {
+            return false;
+        }
+        try {
+            // Feed only the INI block through PHP. cat reads both inputs directly from disk.
+            $process = proc_open(
+                ['/bin/cat', FileSystem::fullpath($micro, WORKING_DIR), '-', FileSystem::fullpath($payload, WORKING_DIR)],
+                [0 => ['pipe', 'r'], 1 => ['file', $temporary, 'wb']],
+                $pipes,
+            );
+            if ($process === false) {
+                return false;
+            }
+            try {
+                $written = $ini === '' || fwrite($pipes[0], $ini) === strlen($ini);
+            } finally {
+                fclose($pipes[0]);
+                $status = proc_close($process);
+            }
+            return $written && $status === 0 && rename($temporary, $output);
+        } finally {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+        }
     }
 
     private function encodeINI(array $array): string
