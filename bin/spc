@@ -4,6 +4,7 @@
 use StaticPHP\ConsoleApplication;
 use StaticPHP\Exception\ExceptionHandler;
 use StaticPHP\Exception\SPCException;
+use Symfony\Component\Console\Application;
 
 if (file_exists(dirname(__DIR__) . '/vendor/autoload.php')) {
     // Current: ./bin (git/project mode)
@@ -19,7 +20,12 @@ if (PHP_VERSION_ID < 80400) {
 }
 
 try {
-    (new ConsoleApplication())->run();
+    // A standalone version query only needs the application's name and version.
+    if (($_SERVER['argc'] ?? 0) === 2 && in_array($_SERVER['argv'][1], ['--version', '-V'], true)) {
+        (new Application('StaticPHP', ConsoleApplication::VERSION))->run();
+    } else {
+        (new ConsoleApplication())->run();
+    }
 } catch (SPCException $e) {
     exit(ExceptionHandler::handleSPCException($e));
 } catch (\Throwable $e) {

@@ -10,6 +10,10 @@ If you installed spc as a pre-built binary, replace every `spc` in this page wit
 If you installed from source, use `bin/spc` instead.
 :::
 
+## --version
+
+Print the StaticPHP version with `spc --version` or `spc -V`. When invoked on its own, either flag prints the version without loading registries or initializing the build environment.
+
 ## download
 
 Download source archives and pre-built binaries required for building.

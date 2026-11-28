@@ -10,6 +10,10 @@ outline: 'deep'
 如果你采用的是源码安装，请将 `spc` 替换为 `bin/spc`。
 :::
 
+## --version
+
+使用 `spc --version` 或 `spc -V` 查看 StaticPHP 的版本。单独使用任一选项时，命令直接输出版本，无需加载 Registry 或初始化构建环境。
+
 ## download
 
 下载构建所需的源码包和预编译二进制。
