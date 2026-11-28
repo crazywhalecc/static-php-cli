@@ -27,6 +27,25 @@ class DefaultShellTest extends TestCase
         FileSystem::removeDir($this->dir);
     }
 
+    public function testSilentCommandKeepsExitCodeAndCanStillCaptureOutput(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Exercises Unix process descriptors.');
+        }
+
+        $shell = new class(false, false) extends DefaultShell {
+            public function run(string $command, bool $capture = false): array
+            {
+                return $this->passthru($command, capture_output: $capture, throw_on_error: false);
+            }
+        };
+
+        $command = 'printf output; exit 7';
+        $this->assertSame(['code' => 7, 'output' => ''], $shell->run($command));
+        $this->assertSame(['code' => 7, 'output' => 'output'], $shell->run($command, true));
+        $this->assertSame($shell->run('kill -TERM $$', true), $shell->run('kill -TERM $$'));
+    }
+
     public function testExecuteTarCreateArchivesTheDirectoryContents(): void
     {
         $shell = new DefaultShell();

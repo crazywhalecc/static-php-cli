@@ -157,17 +157,23 @@ abstract class Shell
             // write executed command to the log file using spc_write_log (shared handle, see spc_log_stream)
             $file_res = spc_log_stream(SPC_SHELL_LOG);
         }
+        $discard = PHP_OS_FAMILY !== 'Windows' && !$console_output && $file_res === null
+            && !$capture_output && static::$passthru_callback === null;
         $descriptors = [
             0 => ['file', 'php://stdin', 'r'], // stdin
             1 => PHP_OS_FAMILY === 'Windows' ? ['socket'] : ['pipe', 'w'], // stdout
             2 => PHP_OS_FAMILY === 'Windows' ? ['socket'] : ['pipe', 'w'], // stderr
         ];
+        if ($discard) {
+            $descriptors[1] = $descriptors[2] = ['file', '/dev/null', 'w'];
+        }
         if ($env !== null && $env !== []) {
             // merge current PHP envs
             $env = array_merge(getenv(), $env);
         } else {
             $env = null;
         }
+        $pipes = [];
         $process = proc_open($cmd, $descriptors, $pipes, $cwd, env_vars: $env, options: PHP_OS_FAMILY === 'Windows' ? ['create_process_group' => true] : null);
 
         $output_value = '';
@@ -181,6 +187,27 @@ abstract class Shell
                     cd: $this->cd,
                     env: $this->env
                 );
+            }
+            if ($discard) {
+                // proc_close() can report a signal number as an ordinary exit code.
+                do {
+                    $status = proc_get_status($process);
+                    if ($status['running']) {
+                        usleep(1000);
+                    }
+                } while ($status['running']);
+                $code = $status['exitcode'];
+                $process_completed = true;
+                if ($throw_on_error && $code !== 0) {
+                    throw new ExecutionException(
+                        cmd: $original_command ?? $cmd,
+                        message: "Command exited with non-zero code: {$code}",
+                        code: $code,
+                        cd: $this->cd,
+                        env: $this->env,
+                    );
+                }
+                return ['code' => $code, 'output' => ''];
             }
             // fclose($pipes[0]);
             stream_set_blocking($pipes[1], false);
@@ -264,10 +291,13 @@ abstract class Shell
             if (!$process_completed && is_resource($process)) {
                 proc_terminate($process);
             }
-            fclose($pipes[1]);
-            fclose($pipes[2]);
+            foreach ($pipes as $pipe) {
+                fclose($pipe);
+            }
             // $file_res is a shared, process-wide handle (see spc_log_stream); do not close it here.
-            proc_close($process);
+            if (is_resource($process)) {
+                proc_close($process);
+            }
         }
     }
 }
