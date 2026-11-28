@@ -87,15 +87,9 @@ class PkgConfigUtil
      */
     public static function getLibsArray(string $pkg_config_str): array
     {
-        // Use this instead of shell() to avoid unnecessary outputs
-        $result = self::execWithResult("pkg-config --static --libs-only-l {$pkg_config_str}");
-        $libs = explode(' ', trim($result));
-
-        // get other things
-        $result = self::execWithResult("pkg-config --static --libs-only-other {$pkg_config_str}");
-        // convert libxxx.a to -L{path} -lxxx
-        $exp = explode(' ', trim($result));
-        foreach ($exp as $item) {
+        [$libs, $other_flags] = self::getLinkerFlags($pkg_config_str);
+        // Convert archive paths to -l flags.
+        foreach ($other_flags as $item) {
             if (str_starts_with($item, '-L')) {
                 $libs[] = $item;
                 continue;
@@ -115,6 +109,40 @@ class PkgConfigUtil
 
         // enhancement for linker
         return array_reverse(array_unique(array_reverse($libs)));
+    }
+
+    /** @return array{list<string>, list<string>} */
+    private static function getLinkerFlags(string $pkg_config_str): array
+    {
+        if (preg_match('/^[a-zA-Z0-9_+.][-a-zA-Z0-9_+.]*+(?: +[a-zA-Z0-9_+.][-a-zA-Z0-9_+.]*+)*$/D', $pkg_config_str)) {
+            $cmd = "pkg-config --static --libs-only-l --libs-only-other {$pkg_config_str}";
+            try {
+                $combined = trim(self::execWithResult($cmd));
+                $libs = [];
+                $other = [];
+                // Options with values, escaping, or unusual syntax use the original queries.
+                foreach (explode(' ', $combined) as $flag) {
+                    if (preg_match('/^-l[:a-zA-Z0-9_+.-]+$/D', $flag)) {
+                        $libs[] = $flag;
+                    } elseif (preg_match('/^(?:-pthread|-Wl,[-a-zA-Z0-9_+.,=]+)$/D', $flag)) {
+                        $other[] = $flag;
+                    } else {
+                        $libs = $other = [];
+                        break;
+                    }
+                }
+                if ($combined === '' || $libs !== [] || $other !== []) {
+                    return [$libs ?: [''], $other ?: ['']];
+                }
+            } catch (ExecutionException) {
+                // Fall back to separate queries and their original error handling.
+            }
+        }
+
+        return [
+            explode(' ', trim(self::execWithResult("pkg-config --static --libs-only-l {$pkg_config_str}"))),
+            explode(' ', trim(self::execWithResult("pkg-config --static --libs-only-other {$pkg_config_str}"))),
+        ];
     }
 
     /**
