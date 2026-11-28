@@ -813,7 +813,19 @@ trait unix
             throw new PatchException('phpmicro UPX patcher', 'Cannot find offset in readelf output');
         }
 
-        file_put_contents($binaryPath, substr(file_get_contents($binaryPath), 0, intval(hexdec($offset))));
+        $binary = fopen($binaryPath, 'r+b');
+        if ($binary === false) {
+            throw new PatchException('phpmicro UPX patcher', "Cannot open {$binaryPath}");
+        }
+        try {
+            $stat = fstat($binary);
+            // An offset past EOF must not grow the file.
+            if ($stat === false || !ftruncate($binary, (int) min($stat['size'], hexdec($offset)))) {
+                throw new PatchException('phpmicro UPX patcher', "Cannot truncate {$binaryPath}");
+            }
+        } finally {
+            fclose($binary);
+        }
     }
 
     /**
