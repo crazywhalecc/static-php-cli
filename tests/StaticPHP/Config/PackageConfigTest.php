@@ -8,7 +8,6 @@ use PHPUnit\Framework\TestCase;
 use StaticPHP\Config\PackageConfig;
 use StaticPHP\Exception\ValidationException;
 use StaticPHP\Exception\WrongUsageException;
-use StaticPHP\Runtime\SystemTarget;
 
 /**
  * @internal
@@ -230,34 +229,33 @@ class PackageConfigTest extends TestCase
         $this->assertEquals('default', $result);
     }
 
-    public function testGetWithSuffixFieldsOnLinux(): void
+    public function testGetUsesCurrentTargetAndPreservesSuffixPrecedence(): void
     {
-        // Mock SystemTarget to return Linux
-        $mockTarget = $this->getMockBuilder(SystemTarget::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-
         $file = $this->tempDir . '/pkg.json';
-        $content = json_encode([
+        file_put_contents($file, json_encode([
             'test-pkg' => [
                 'type' => 'library',
                 'artifact' => 'test',
                 'depends' => ['base-dep'],
-                'depends@linux' => ['linux-dep'],
+                'depends@linux' => [],
                 'depends@unix' => ['unix-dep'],
-                'depends@windows' => ['windows-dep'],
             ],
-        ]);
-        file_put_contents($file, $content);
-
+        ]));
         PackageConfig::loadFromFile($file, 'test');
 
-        // The get method will check SystemTarget::getTargetOS()
-        // On real Linux systems, it should return 'depends@linux' first
-        $result = PackageConfig::get('test-pkg', 'depends', []);
+        $previousTarget = getenv('SPC_TARGET');
+        try {
+            putenv('SPC_TARGET=x86_64-linux-gnu');
+            $this->assertSame([], PackageConfig::get('test-pkg', 'depends'));
 
-        // Result should be one of the suffixed versions or base version
-        $this->assertIsArray($result);
+            putenv('SPC_TARGET=aarch64-macos');
+            $this->assertSame(['unix-dep'], PackageConfig::get('test-pkg', 'depends'));
+
+            putenv('SPC_TARGET=x86_64-windows');
+            $this->assertSame(['base-dep'], PackageConfig::get('test-pkg', 'depends'));
+        } finally {
+            putenv($previousTarget === false ? 'SPC_TARGET' : 'SPC_TARGET=' . $previousTarget);
+        }
     }
 
     public function testGetWithSuffixFieldsReturnsBasicFieldWhenNoSuffixMatch(): void

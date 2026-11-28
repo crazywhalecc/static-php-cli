@@ -130,28 +130,21 @@ class PackageConfig
      */
     public static function get(string $pkg_name, ?string $field_name = null, mixed $default = null): mixed
     {
-        if (!self::isPackageExists($pkg_name)) {
+        $config = self::$package_configs[$pkg_name] ?? null;
+        if ($config === null) {
             return $default;
         }
-        // use suffixes to find field
-        $suffixes = match (SystemTarget::getTargetOS()) {
-            'Windows' => ['@windows', ''],
-            'Darwin' => ['@macos', '@unix', ''],
-            'Linux' => ['@linux', '@unix', ''],
-            'BSD' => ['@freebsd', '@bsd', '@unix', ''],
-        };
         if ($field_name === null) {
-            return self::$package_configs[$pkg_name];
+            return $config;
         }
-        if (in_array($field_name, ConfigValidator::SUFFIX_ALLOWED_FIELDS)) {
-            foreach ($suffixes as $suffix) {
-                $suffixed_field = $field_name . $suffix;
-                if (isset(self::$package_configs[$pkg_name][$suffixed_field])) {
-                    return self::$package_configs[$pkg_name][$suffixed_field];
-                }
-            }
-            return $default;
+        if (!in_array($field_name, ConfigValidator::SUFFIX_ALLOWED_FIELDS, true)) {
+            return $config[$field_name] ?? $default;
         }
-        return self::$package_configs[$pkg_name][$field_name] ?? $default;
+        return match (SystemTarget::getTargetOS()) {
+            'Windows' => $config[$field_name . '@windows'] ?? $config[$field_name] ?? $default,
+            'Darwin' => $config[$field_name . '@macos'] ?? $config[$field_name . '@unix'] ?? $config[$field_name] ?? $default,
+            'Linux' => $config[$field_name . '@linux'] ?? $config[$field_name . '@unix'] ?? $config[$field_name] ?? $default,
+            'BSD' => $config[$field_name . '@freebsd'] ?? $config[$field_name . '@bsd'] ?? $config[$field_name . '@unix'] ?? $config[$field_name] ?? $default,
+        };
     }
 }
