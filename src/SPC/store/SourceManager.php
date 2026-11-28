@@ -78,9 +78,10 @@ class SourceManager
                 continue;
             }
 
-            // ext imap was included in php < 8.4 which we should not extract,
-            // but since it's not simple to compare php version, for now we just skip it
-            if ($source === 'ext-imap') {
+            // ext imap was included in php < 8.4 which we should not extract.
+            // PHP 8.4.27+ and 8.5.12+ still ship ext/imap/tests without config.m4,
+            // so only a directory with config.m4 is the bundled extension.
+            if ($source === 'ext-imap' && file_exists("{$check}/config.m4")) {
                 logger()->debug("Source [ext-imap] already extracted in {$check}, skip !");
                 continue;
             }
