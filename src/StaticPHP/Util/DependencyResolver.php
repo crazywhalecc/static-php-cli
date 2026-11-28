@@ -107,29 +107,20 @@ class DependencyResolver
             return [];
         }
 
-        // Build dependency map from config
-        $dep_map = [];
-        foreach ($resolved_packages as $pkg) {
-            $dep_map[$pkg] = [
-                'depends' => PackageConfig::get($pkg, 'depends', []),
-                'suggests' => PackageConfig::get($pkg, 'suggests', []),
-            ];
-        }
-
         // Collect all sub-dependencies recursively (excluding the package itself)
         $visited = [];
         $sorted = [];
 
         // Get dependencies to process for the target package
-        $deps = $dep_map[$package_name]['depends'] ?? [];
+        $deps = PackageConfig::get($package_name, 'depends', []);
         if ($include_suggests) {
-            $deps = array_merge($deps, $dep_map[$package_name]['suggests'] ?? []);
+            $deps = array_merge($deps, PackageConfig::get($package_name, 'suggests', []));
         }
 
         // Only visit dependencies that are in the resolved set
         foreach ($deps as $dep) {
             if (isset($resolved_set[$dep])) {
-                self::visitSubDeps($dep, $dep_map, $resolved_set, $include_suggests, $visited, $sorted);
+                self::visitSubDeps($dep, [], $resolved_set, $include_suggests, $visited, $sorted);
             }
         }
 
@@ -155,17 +146,6 @@ class DependencyResolver
         bool $include_suggests = true,
     ): array {
         $resolved_set = array_flip($resolved_packages);
-        $dep_map = [];
-        foreach ($resolved_packages as $package) {
-            $dep_map[$package] = [
-                'depends' => array_merge(
-                    PackageConfig::get($package, 'depends', []),
-                    $dependency_overrides[$package] ?? [],
-                ),
-                'suggests' => PackageConfig::get($package, 'suggests', []),
-            ];
-        }
-
         $visited = [];
         $sorted = [];
         foreach ($packages as $package) {
@@ -176,7 +156,7 @@ class DependencyResolver
             if (!isset($resolved_set[$name])) {
                 throw new WrongUsageException("Package '{$name}' is not part of the resolved package set.");
             }
-            self::visitSubDeps($name, $dep_map, $resolved_set, $include_suggests, $visited, $sorted);
+            self::visitSubDeps($name, $dependency_overrides, $resolved_set, $include_suggests, $visited, $sorted);
         }
 
         return $sorted;
@@ -222,7 +202,7 @@ class DependencyResolver
      */
     private static function visitSubDeps(
         string $pkg_name,
-        array $dep_map,
+        array $dependency_overrides,
         array $resolved_set,
         bool $include_suggests,
         array &$visited,
@@ -234,15 +214,18 @@ class DependencyResolver
         $visited[$pkg_name] = true;
 
         // Get dependencies to process
-        $deps = $dep_map[$pkg_name]['depends'] ?? [];
+        $deps = PackageConfig::get($pkg_name, 'depends', []);
+        if (isset($dependency_overrides[$pkg_name])) {
+            $deps = array_merge($deps, $dependency_overrides[$pkg_name]);
+        }
         if ($include_suggests) {
-            $deps = array_merge($deps, $dep_map[$pkg_name]['suggests'] ?? []);
+            $deps = array_merge($deps, PackageConfig::get($pkg_name, 'suggests', []));
         }
 
         // Only visit dependencies that are in the resolved set
         foreach ($deps as $dep) {
             if (isset($resolved_set[$dep])) {
-                self::visitSubDeps($dep, $dep_map, $resolved_set, $include_suggests, $visited, $sorted);
+                self::visitSubDeps($dep, $dependency_overrides, $resolved_set, $include_suggests, $visited, $sorted);
             }
         }
 

@@ -445,6 +445,25 @@ class DependencyResolverTest extends TestCase
         $this->assertSame(['libxml2', 'demo-lib', 'ext-demo', 'php'], $closure);
     }
 
+    public function testGetResolvedPackageClosureAppliesOverridesToVisitedDependencies(): void
+    {
+        $this->loadConfig([
+            'a' => ['type' => 'target', 'depends' => ['b']],
+            'b' => ['type' => 'library', 'depends' => ['c'], 'suggests' => ['e']],
+            'c' => ['type' => 'library'],
+            'd' => ['type' => 'library'],
+            'e' => ['type' => 'library'],
+        ]);
+
+        $closure = DependencyResolver::getResolvedPackageClosure(
+            ['a', 'd'],
+            ['e', 'd', 'c', 'b', 'a'],
+            ['b' => ['d', 'not-resolved']],
+        );
+
+        $this->assertSame(['c', 'd', 'e', 'b', 'a'], $closure);
+    }
+
     // ──────────────────────────────────────────────
     //  Edge cases & defensive
     // ──────────────────────────────────────────────
