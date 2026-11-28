@@ -186,12 +186,32 @@ class PackageInstaller
      */
     public function run(bool $disable_delay_msg = false): void
     {
+        $reuseFrankenPhp = $this->options['reuse-frankenphp-runtime'] ?? false;
+        if ($reuseFrankenPhp) {
+            FrankenPhpRuntime::requireStamp();
+        }
+
         // apply build toolchain envs
         GlobalEnvManager::afterInit();
 
         if (empty($this->packages)) {
             // resolve input, make dependency graph
             $this->resolvePackages();
+        }
+
+        if ($reuseFrankenPhp) {
+            $frankenphp = $this->getTargetPackage('frankenphp');
+            if ($frankenphp === null) {
+                throw new WrongUsageException('Reusing a FrankenPHP runtime requires the FrankenPHP target.');
+            }
+            $runtimeKey = FrankenPhpRuntime::validate($this);
+            $frankenphp->validatePackage();
+            $this->ensureRequiredTools();
+            $builder = ApplicationContext::get(PackageBuilder::class);
+            $builder->setArgument('frankenphp-runtime-key', $runtimeKey);
+            logger()->notice('Reusing the prepared PHP embed runtime and rebuilding FrankenPHP.');
+            $builder->buildPackage($frankenphp, true);
+            return;
         }
 
         if ($this->interactive && !$disable_delay_msg) {
@@ -330,6 +350,9 @@ class PackageInstaller
         // Pure install operations must not overwrite the manifest of an existing build.
         if ($this->build_packages !== []) {
             new BuildManifestDumper()->dump($this->packages, $this->build_packages, $this->install_packages, $this);
+        }
+        if ($this->options['prepare-frankenphp-runtime'] ?? false) {
+            FrankenPhpRuntime::record($this);
         }
     }
 
