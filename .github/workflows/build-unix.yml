@@ -21,6 +21,7 @@ on:
         default: '8.4'
         type: choice
         options:
+          - '8.6'
           - '8.5'
           - '8.4'
           - '8.3'
@@ -74,12 +75,10 @@ on:
       os:
         required: true
         description: Build target OS
-        default: 'linux-x86_64'
         type: string
       php-version:
         required: true
         description: PHP version to compile
-        default: '8.4'
         type: string
       extensions:
         description: Extensions to build (comma separated)
@@ -136,6 +135,8 @@ jobs:
       run: ${{ steps.gendef.outputs.run }}
       download: ${{ steps.gendef.outputs.download }}
       build: ${{ steps.gendef.outputs.build }}
+      spc-target: ${{ steps.gendef.outputs.spc-target }}
+      prebuild: ${{ steps.gendef.outputs.prebuild }}
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -143,6 +144,8 @@ jobs:
       - name: "Define"
         id: gendef
         run: |
+          SPC_TARGET=""
+          PREBUILD=""
           case "${{ inputs.os }}" in
             linux-x86_64)
               DOWN_CMD="./bin/spc-alpine-docker download"
@@ -155,14 +158,18 @@ jobs:
               RUNS_ON="ubuntu-24.04-arm"
               ;;
             linux-x86_64-glibc)
-              DOWN_CMD="./bin/spc-gnu-docker download"
-              BUILD_CMD="./bin/spc-gnu-docker build"
+              DOWN_CMD="./bin/spc download"
+              BUILD_CMD="./bin/spc build"
               RUNS_ON="ubuntu-22.04"
+              SPC_TARGET="x86_64-linux-gnu.2.17"
+              PREBUILD="composer update -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev && ./bin/spc doctor --auto-fix"
               ;;
             linux-aarch64-glibc)
-              DOWN_CMD="./bin/spc-gnu-docker download"
-              BUILD_CMD="./bin/spc-gnu-docker build"
+              DOWN_CMD="./bin/spc download"
+              BUILD_CMD="./bin/spc build"
               RUNS_ON="ubuntu-22.04-arm"
+              SPC_TARGET="aarch64-linux-gnu.2.17"
+              PREBUILD="composer update -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev && ./bin/spc doctor --auto-fix"
               ;;
             macos-x86_64)
               DOWN_CMD="composer update --no-dev --classmap-authoritative && ./bin/spc doctor --auto-fix && ./bin/spc download"
@@ -174,6 +181,10 @@ jobs:
               BUILD_CMD="./bin/spc build"
               RUNS_ON="macos-15"
               ;;
+            *)
+              echo "Unsupported os input: ${{ inputs.os }}"
+              exit 1
+              ;;
           esac
           STATIC_EXTS="${{ inputs.extensions }}"
           SHARED_EXTS="${{ inputs['shared-extensions'] }}"
@@ -183,24 +194,24 @@ jobs:
           if [ -n "$SHARED_EXTS" ]; then
             ALL_EXTS="$ALL_EXTS,$SHARED_EXTS"
           fi
-          DOWN_CMD="$DOWN_CMD --with-php=${{ inputs.php-version }} --for-extensions=$ALL_EXTS --ignore-cache-sources=php-src"
+          DOWN_CMD="$DOWN_CMD --with-php=${{ inputs.php-version }} --for-extensions=$ALL_EXTS --ignore-cache=php-src"
           BUILD_CMD="$BUILD_CMD $STATIC_EXTS"
           if [ -n "$SHARED_EXTS" ]; then
             BUILD_CMD="$BUILD_CMD --build-shared=$SHARED_EXTS"
           fi
           if [ -n "${{ inputs.extra-libs }}" ]; then
             DOWN_CMD="$DOWN_CMD --for-libs=${{ inputs.extra-libs }}"
-            BUILD_CMD="$BUILD_CMD --with-libs=${{ inputs.extra-libs }}"
+            BUILD_CMD="$BUILD_CMD --with-packages=${{ inputs.extra-libs }}"
           fi
           if [ ${{ inputs.debug }} == true ]; then
             DOWN_CMD="$DOWN_CMD --debug"
             BUILD_CMD="$BUILD_CMD --debug"
           fi
           if [ ${{ inputs.prefer-pre-built }} == true ]; then
-              DOWN_CMD="$DOWN_CMD --prefer-pre-built"
+              DOWN_CMD="$DOWN_CMD --prefer-binary"
           fi
           if [ ${{ inputs.with-suggested-libs }} == true ]; then
-              BUILD_CMD="$BUILD_CMD --with-suggested-libs"
+              BUILD_CMD="$BUILD_CMD --with-suggests"
           fi
           if [ ${{ inputs.build-cli }} == true ]; then
               BUILD_CMD="$BUILD_CMD --build-cli"
@@ -217,11 +228,16 @@ jobs:
           if [ "$ENABLE_ZTS" = "true" ]; then
               BUILD_CMD="$BUILD_CMD --enable-zts"
           fi
+          if [ ${{ inputs.no-strip }} == true ]; then
+              BUILD_CMD="$BUILD_CMD --no-strip"
+          fi
           echo 'download='"$DOWN_CMD" >> "$GITHUB_OUTPUT"
           echo 'build='"$BUILD_CMD" >> "$GITHUB_OUTPUT"
           echo 'run='"$RUNS_ON" >> "$GITHUB_OUTPUT"
+          echo 'spc-target='"$SPC_TARGET" >> "$GITHUB_OUTPUT"
+          echo 'prebuild='"$PREBUILD" >> "$GITHUB_OUTPUT"
   build:
-    name: "Build ${{ inputs.version }} on ${{ inputs.os }}"
+    name: "Build ${{ inputs.php-version }} on ${{ inputs.os }}"
     runs-on: ${{ needs.define-build.outputs.run }}
     needs: define-build
     timeout-minutes: 240
@@ -239,6 +255,14 @@ jobs:
         env:
           phpts: nts
 
+      - name: "Apply target env"
+        if: needs.define-build.outputs.spc-target != ''
+        run: echo "SPC_TARGET=${{ needs.define-build.outputs.spc-target }}" >> "$GITHUB_ENV"
+
+      - name: "Prepare build environment"
+        if: needs.define-build.outputs.prebuild != ''
+        run: ${{ needs.define-build.outputs.prebuild }}
+
       - if: ${{ inputs['build-frankenphp'] == true }}
         name: "Install go-xcaddy for FrankenPHP"
         run: |
@@ -247,7 +271,7 @@ jobs:
               ./bin/spc-alpine-docker install-pkg go-xcaddy
               ;;
             linux-x86_64-glibc|linux-aarch64-glibc)
-              ./bin/spc-gnu-docker install-pkg go-xcaddy
+              ./bin/spc install-pkg go-xcaddy
               ;;
             macos-x86_64|macos-aarch64)
               composer update --no-dev --classmap-authoritative

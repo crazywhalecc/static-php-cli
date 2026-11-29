@@ -59,7 +59,7 @@ GD 和 IMAP 操作修改的是只有在相应扩展存在或参与构建时才�
 
 该目录还包含 `comctl32`、`phar` 和 `static_opcache` 等非默认或按条件选择的补丁。找不到兼容补丁或执行 `patch -p1` 失败时，构建会以 `PatchException` 终止。
 
-对于 PHP 7.4、8.0 和 8.1，`patchPhpSrc()` 还会应用 PHP 安全团队针对 CVE-2026-109618 和 CVE-2026-109619 的官方最小 backport（`php2shell_74.patch`、`php2shell_80.patch` 和 `php2shell_81.patch`）。PHP 7.4 虽然会跳过 `SPC_MICRO_PATCHES` 补丁集，但仍会应用该安全补丁。已修复的 PHP 8.2 及更高版本（PHP 8.2.35、8.3.36、8.4.27、8.5.12 及以后）已包含完整的上游修复，因此不会再打这些补丁；这些分支应获取最新的补丁版本。这些 EOL backport 属于最小缓解措施，并不等同于 PHP 8.2.35 及更高版本中的完整修复。
+对于 PHP 7.4、8.0 和 8.1，`patchPhpSrc()` 还会应用 PHP 安全团队针对 CVE-2026-109618 和 CVE-2026-109619 的官方最小 backport（`php2shell_74.patch`、`php2shell_80.patch` 和 `php2shell_81.patch`）。PHP 7.4 虽然会跳过 `SPC_MICRO_PATCHES` 补丁集，但仍会应用该安全补丁。已修复的 PHP 8.2 及更高版本（PHP 8.2.35、8.3.36、8.4.27、8.5.12、8.6.0 及以后）已包含完整的上游修复，因此不会再打这些补丁；这些分支应获取最新的补丁版本。这些 EOL backport 属于最小缓解措施，并不等同于 PHP 8.2.35 及更高版本中的完整修复。
 
 ## 通用构建期修改
 
@@ -93,6 +93,10 @@ Linux 和 macOS 构建会应用以下与目标相关的修改：
 | 每次 Unix PHP 构建 | `build/php.m4` 和扩展的 `config.m4` 文件 | 把 `PKG_CHECK_MODULES` 替换为 `PKG_CHECK_MODULES_STATIC`，使依赖检查包含静态链接所需的 private 依赖 |
 | PHP 8.3.x | `build/php.m4` | 应用 PHP 8.4 以前使用的 AVX-512 configure cache 兼容补丁 |
 | PHP 低于 8.3 | 生成的 `configure` | 使用受支持的 `-std=gnu17` 探测，而不是较新的 `-std=gnu23` 探测 |
+| PHP 8.6 及以后 | 生成的 `configure` | 把 `--with-pic` 改写为 PHP 8.6 期望的 `--enable-pic` |
+| PHP 8.6 及以后 | `main/php.h` | 追加 PHP 8.6 移除的长期弃用宏的保护性定义（如 `XtOffsetOf`、`ZVAL_IS_NULL`、`INI_INT`），使第三方扩展仍能参与静态构建 |
+| PHP 8.6 及以后，外部扩展源码 | 扩展源码 | 把自带该宏副本的扩展源码中的 `XtOffsetOf` 替换为 `offsetof` |
+| PHP 8.6 及以后且启用 `php-embed` | 生成的 `configure` | 同时启用 CLI SAPI，因为 PHP 8.6 会把 CLI 目标文件链接进 `libphp` 供 `do_php_cli()` 使用 |
 | 动态链接的 musl 目标 | `TSRM/TSRM.h` | 为主 TSRM TLS cache 符号添加 default visibility，使采用 `initial-exec` TLS model 的共享扩展可以加载 |
 | Linux | 生成的 `Makefile` | 把意外出现的 `//lib` 路径规范化为 `/lib` |
 | 使用 Zig 的 Linux | 生成的 `Makefile` | 让 `BUILD_CC` 使用宿主机 `cc` 而不是 `zig-cc`，避免 minilua 等宿主工具被构建为目标环境程序 |
@@ -109,24 +113,27 @@ Windows 需要更大范围的构建系统修改，因为 PHP 上游的 Windows �
 | Stage 或条件 | 修改 |
 |---|---|
 | `buildconf.bat` 前 | 从相应的 Windows core 构建规则中移除共享 `dllmain.c` 对象，然后应用版本化补丁集 |
+| PHP 8.6 及以后 | 向 `main/php.h` 追加 PHP 8.6 移除的长期弃用宏的保护性定义，使静态编译的第三方扩展仍可构建 |
 | 缺少 `win32/wsyslog.h` | 使用 `win32/build/wsyslog.mc` 定义的 event ID 生成兼容头文件 |
 | PHP 8.1.x | 把 Fiber 汇编对象从链接器参数移动到汇编对象列表，使其参与静态链接 |
-| 检测到 Visual Studio | 改写 `win32/build/confutils.js`，使受支持的 Visual Studio 安装报告正确的 PHP toolset 名称 |
+| 检测到 Visual Studio | 改写 `win32/build/confutils.js`，使受支持的 Visual Studio 安装报告正确的 PHP toolset 名称；PHP 8.6 及以后会把 Visual Studio 2026 报告为 `VS18` |
 | `buildconf.bat` 后 | 禁用生成的 `configure.js` 中的 PHP SDK 版本检查，因为 v3 使用 MSVC 加自管 MSYS2 环境，而不是 PHP SDK binary tools |
 | `--enable-micro-win32` | 在 `sapi/micro/php_micro.c` 中定义 `PHP_MICRO_WIN32_NO_CONSOLE`；选项不再启用时会恢复备份 |
 | CLI 构建 | 改写生成的 `php.exe` 规则，直接链接 PHP core、CLI SAPI、静态扩展、汇编对象和静态库；同时把 `buildroot/include` 参数放到扩展参数之前 |
 | CGI 构建 | 改写生成的 `php-cgi.exe` 规则以支持静态链接，并从 CGI 源码中移除重复的 `ZEND_TSRMLS_CACHE_DEFINE()` |
 | Micro 构建 | 添加生成的 micro target 所需的 Fiber 汇编前置依赖，并提供静态库集合 |
 | Embed 构建 | 改写生成的 embed target，使 `phpNembed.lib`（例如 `php8embed.lib`）包含 embed SAPI、PHP core、静态扩展和汇编对象，而不再只是 import library |
+| PHP 8.6 及以后且启用 embed | 在 `configure.bat` 中同时启用 CLI SAPI，因为 PHP 8.6 会把 CLI 目标文件链接进 `libphp` 供 `do_php_cli()` 使用 |
 
 最后一项 embed 修改也是 Windows FrankenPHP 得以构建的基础：FrankenPHP 通过 CGO 使用 Clang/LLD 链接这个自包含的 embed 库。Unix FrankenPHP 不会应用单独的 php-src 补丁；它直接使用常规 PHP target 生成的 Unix `php-embed` 库。
 
 ## 条件式扩展补丁
 
-扩展被解析到构建集合后，其 Package 类可以修改 `php-src/ext/<name>` 下的源码。两个跨版本的典型例子是：
+扩展被解析到构建集合后，其 Package 类可以修改 `php-src/ext/<name>` 下的源码。三个跨版本的典型例子是：
 
 - **Opcache**：`ext-opcache` 会为 PHP 8.0–8.4.x 应用相应版本的静态 Opcache 补丁。PHP 8.2.23 以前和 PHP 8.3.11 以前使用专用 legacy 补丁，其余版本使用版本化的 `static_opcache` 补丁。PHP 8.5 及以后无需该补丁即可使用所需的静态路径。
 - **Micro 的 PHAR**：只有 `ext-phar` 参与构建时才会应用前文所述的 Unix micro hook，并在生成 micro 二进制后恢复原文件。
+- **Swoole**：`ext-swoole` 会修正较早的 Swoole 6.2 源码中的最高 PHP 版本检查（该检查会误拒 PHP 8.5 补丁版本）。Swoole 本身仍拒绝 PHP 8.6，且尚未适配 PHP 8.6 的 stream/arginfo API，因此为 PHP 8.6 解析 `ext-swoole` 会直接报校验错误；设置 `SPC_SKIP_PHP_VERSION_CHECK=yes` 可跳过该检查用于实验。
 
 其他扩展类还包含针对特定 PHP、编译器、依赖库或操作系统版本的更小范围兼容修改。这些修改会刻意保留在 `src/Package/Extension/` 中相应扩展的构建逻辑旁，而不加入全局 PHP 补丁集。可以搜索 `#[PatchDescription]` 查看当前带标注的清单。
 

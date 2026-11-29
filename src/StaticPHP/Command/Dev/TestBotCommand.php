@@ -274,7 +274,7 @@ class TestBotCommand extends BaseCommand
             '`need-test` (gate)',
             '`test/linux` `test/windows` `test/macos` (platform)',
             '`test/tier2` (extra arch)',
-            '`test/php-83` `test/php-84` (PHP version)',
+            '`test/php-83` `test/php-84` `test/php-86` (PHP version)',
             '`sapi/frankenphp` (extra FrankenPHP SAPI build)',
         ]);
 
