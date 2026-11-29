@@ -79,6 +79,7 @@ class SPCConfigUtilTest extends TestCase
     {
         $this->loadConfig([
             'php' => ['type' => 'target', 'depends' => ['core']],
+            'frankenphp' => ['type' => 'target', 'depends' => ['php']],
             'core' => ['type' => 'library', 'static-libs' => ['/fixtures/libcore.a']],
             'ext-demo' => ['type' => 'php-extension', 'depends' => ['ext-lib']],
             'ext-lib' => ['type' => 'library', 'static-libs' => ['/fixtures/libext.a']],
@@ -87,14 +88,16 @@ class SPCConfigUtilTest extends TestCase
         ]);
         $util = new SPCConfigUtil(['libs_only_deps' => true]);
 
-        $config = $util->configForResolvedBuild(['php'], $this->createInstaller([
+        $installer = $this->createInstaller([
             'core' => 'library',
             'ext-lib' => 'library',
             'ext-demo' => 'static-extension',
             'fpm-lib' => 'library',
             'php-fpm' => 'virtual-target',
             'php' => 'target',
-        ]));
+            'frankenphp' => 'target',
+        ]);
+        $config = $util->configForResolvedBuild(['frankenphp'], $installer);
 
         $this->assertStringContainsString('/fixtures/libcore.a', $config['libs']);
         $this->assertStringContainsString('/fixtures/libext.a', $config['libs']);

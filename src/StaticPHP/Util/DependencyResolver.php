@@ -197,12 +197,14 @@ class DependencyResolver
     }
 
     /**
-     * Recursive helper for getSubDependencies.
-     * Visits dependencies in topological order (dependencies first).
+     * Visits each dependency before its parent, reading outgoing edges only when needed.
+     * Additional edges let callers add build-specific requirements to any visited package.
+     *
+     * @param array<string, string[]> $additional_dependencies
      */
     private static function visitSubDeps(
         string $pkg_name,
-        array $dependency_overrides,
+        array $additional_dependencies,
         array $resolved_set,
         bool $include_suggests,
         array &$visited,
@@ -215,8 +217,8 @@ class DependencyResolver
 
         // Get dependencies to process
         $deps = PackageConfig::get($pkg_name, 'depends', []);
-        if (isset($dependency_overrides[$pkg_name])) {
-            $deps = array_merge($deps, $dependency_overrides[$pkg_name]);
+        if (isset($additional_dependencies[$pkg_name])) {
+            $deps = array_merge($deps, $additional_dependencies[$pkg_name]);
         }
         if ($include_suggests) {
             $deps = array_merge($deps, PackageConfig::get($pkg_name, 'suggests', []));
@@ -225,7 +227,7 @@ class DependencyResolver
         // Only visit dependencies that are in the resolved set
         foreach ($deps as $dep) {
             if (isset($resolved_set[$dep])) {
-                self::visitSubDeps($dep, $dependency_overrides, $resolved_set, $include_suggests, $visited, $sorted);
+                self::visitSubDeps($dep, $additional_dependencies, $resolved_set, $include_suggests, $visited, $sorted);
             }
         }
 
