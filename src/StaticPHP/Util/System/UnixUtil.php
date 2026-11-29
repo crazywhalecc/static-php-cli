@@ -14,8 +14,7 @@ use StaticPHP\Toolchain\ZigToolchain;
 abstract class UnixUtil
 {
     /**
-     * Export static library dynamic symbols to a .dynsym file.
-     * It will export to "/path/to/libxxx.a.dynsym".
+     * Write the archive's export list and, on Linux, the linker script used by Zig.
      *
      * @param string $lib_file Static library file path (e.g. /path/to/libxxx.a)
      */
@@ -35,14 +34,11 @@ abstract class UnixUtil
         $defined = [];
         foreach ($result[1] as $line) {
             $line = trim($line);
-            if ($line === '' || str_ends_with($line, '.o:') || str_ends_with($line, '.o]:')) {
+            // POSIX nm prints "name type value [size]"; LLVM uses dashes for bitcode addresses.
+            if (!preg_match('/^(.+?)\s+\S\s+[[:xdigit:]-]+(?:\s+[[:xdigit:]]+)?$/', $line, $match)) {
                 continue;
             }
-            $name = strtok($line, " \t");
-            if (!$name) {
-                continue;
-            }
-            $name = preg_replace('/@.*$/', '', $name);
+            $name = preg_replace('/@.*$/', '', $match[1]);
             if (!empty($name)) {
                 $defined[] = $name;
             }
@@ -51,7 +47,11 @@ abstract class UnixUtil
         sort($defined);
         // export
         if (SystemTarget::getTargetOS() === 'Linux') {
-            file_put_contents("{$lib_file}.dynsym", "{\n" . implode("\n", array_map(fn ($x) => "  {$x};", $defined)) . "};\n");
+            $symbols = implode("\n", array_map(fn ($name) => '  "' . addcslashes($name, '"\\') . '";', $defined));
+            file_put_contents("{$lib_file}.dynsym", "{\n{$symbols}\n};\n");
+            // zig cc forwards -T to ELF LLD for executables, but only forwards --version-script for shared libraries.
+            $globals = $symbols === '' ? '' : "global:\n{$symbols}\n";
+            file_put_contents("{$lib_file}.dynsym.ld", "VERSION { {\n{$globals}local: *;\n}; }\n");
         } else {
             file_put_contents("{$lib_file}.dynsym", implode("\n", $defined) . "\n");
         }
@@ -65,15 +65,20 @@ abstract class UnixUtil
      */
     public static function getDynamicExportedSymbols(string $lib_file): ?string
     {
-        $symbol_file = "{$lib_file}.dynsym";
+        $target_os = SystemTarget::getTargetOS();
+        $zig = ToolchainManager::getToolchainClass() === ZigToolchain::class;
+        $linux_zig = $target_os === 'Linux' && $zig;
+        $symbol_file = $linux_zig ? "{$lib_file}.dynsym.ld" : "{$lib_file}.dynsym";
         if (!is_file($symbol_file)) {
             self::exportDynamicSymbols($lib_file);
         }
         if (!is_file($symbol_file)) {
             throw new SPCInternalException("The symbol file {$symbol_file} does not exist, please check if nm command is available.");
         }
-        // macOS/zig
-        if (SystemTarget::getTargetOS() === 'Darwin' || ToolchainManager::getToolchainClass() === ZigToolchain::class) {
+        if ($linux_zig) {
+            return "-Wl,--export-dynamic,-T,{$symbol_file}";
+        }
+        if ($target_os === 'Darwin' || $zig) {
             return "-Wl,-exported_symbols_list,{$symbol_file}";
         }
         return "-Wl,--dynamic-list={$symbol_file}";
