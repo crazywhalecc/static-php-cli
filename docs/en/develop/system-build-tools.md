@@ -139,6 +139,30 @@ On Unix, the toolchain supplies defaults for `CC`, `CXX`, `AR`, `RANLIB`, and `L
 
 After environment initialization, the toolchain validates its commands and target/libc combination. It also records a compiler description in `PHP_BUILD_COMPILER` when one can be determined.
 
+### Cache native GCC compilations with ccache
+
+On Linux with the native GCC toolchain already selected, install `ccache`, then put wrappers named `gcc` and `g++` ahead of the real compilers on `PATH`. Run this example from a source checkout with an existing `craft.yml`.
+
+```bash
+(
+    ccache_bin="$(command -v ccache)" || exit 1
+    wrappers="$(mktemp -d)" || exit 1
+    trap 'rm -rf -- "$wrappers"' EXIT
+    ln -s "$ccache_bin" "$wrappers/gcc" || exit 1
+    ln -s "$ccache_bin" "$wrappers/g++" || exit 1
+    export PATH="$wrappers:$PATH"
+    export CC=gcc CXX=g++
+    bin/spc craft
+    status=$?
+    ccache -s
+    exit "$status"
+)
+```
+
+Keep the cache directory between builds. In CI or Docker, set `CCACHE_DIR` to a persistent writable directory. A cache hit can save a compilation when the build invokes GCC again with matching inputs. If the build system already has an up-to-date object file, it skips the compiler. Use `ccache -s` to inspect hits, misses, and disk usage.
+
+See the [ccache manual](https://ccache.dev/manual/4.13.1.html) for cache configuration and statistics.
+
 ## Isolated pkg-config
 
 Unix builds deliberately use a StaticPHP-managed `pkg-config`, rather than whichever executable happens to be first on the system `PATH`. `PkgConfigUtil` searches, in order:

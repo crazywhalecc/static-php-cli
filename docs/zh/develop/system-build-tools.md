@@ -139,6 +139,30 @@ StaticPHP 会优先使用 `CC` 指定的 Clang 绝对路径；否则通过 `vswh
 
 环境初始化后，工具链会验证其命令以及目标/libc 组合。能够识别编译器时，还会把编译器描述记录到 `PHP_BUILD_COMPILER`。
 
+### 使用 ccache 缓存原生 GCC 编译
+
+在已经选用原生 GCC 工具链的 Linux 环境中，安装 `ccache`，然后将名为 `gcc` 和 `g++` 的包装程序放在 `PATH` 中真实编译器之前。请在已有 `craft.yml` 的源码检出目录中运行以下示例。
+
+```bash
+(
+    ccache_bin="$(command -v ccache)" || exit 1
+    wrappers="$(mktemp -d)" || exit 1
+    trap 'rm -rf -- "$wrappers"' EXIT
+    ln -s "$ccache_bin" "$wrappers/gcc" || exit 1
+    ln -s "$ccache_bin" "$wrappers/g++" || exit 1
+    export PATH="$wrappers:$PATH"
+    export CC=gcc CXX=g++
+    bin/spc craft
+    status=$?
+    ccache -s
+    exit "$status"
+)
+```
+
+在多次构建之间保留缓存目录。在 CI 或 Docker 中，将 `CCACHE_DIR` 设为持久化的可写目录。当构建再次以匹配的输入调用 GCC 时，命中缓存可以省去一次编译。如果构建系统已有最新的目标文件，就会跳过编译器。使用 `ccache -s` 查看命中、未命中以及磁盘占用。
+
+缓存配置和统计信息的说明见 [ccache 手册](https://ccache.dev/manual/4.13.1.html)。
+
 ## 隔离的 pkg-config
 
 Unix 构建会刻意使用由 StaticPHP 管理的 `pkg-config`，而不是碰巧位于系统 `PATH` 首位的可执行文件。`PkgConfigUtil` 按以下顺序搜索：
