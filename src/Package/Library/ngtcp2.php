@@ -39,12 +39,12 @@ class ngtcp2
                 'openssl',
                 fn (LibraryPackage $openssl) => implode(' ', [
                     '--with-openssl=yes',
-                    // Keep OpenSSL as a link flag instead of passing libssl.a/libcrypto.a
-                    // paths: libtool on Darwin tries to add those archives as members of
+                    // Use short -l flags instead of absolute libssl.a/libcrypto.a paths:
+                    // libtool on Darwin adds those archives as members of
                     // libngtcp2_crypto_ossl.a, and BSD ar cannot nest archives, leaving
                     // the installed archive empty. The generated .pc still carries
                     // `Requires.private: openssl`, so static consumers link OpenSSL.
-                    'OPENSSL_LIBS="-lssl -lcrypto -lz"',
+                    "OPENSSL_LIBS=\"{$openssl->getStaticLibFiles(absolute: false)}\"",
                     "OPENSSL_CFLAGS=\"-I{$openssl->getIncludeDir()}\"",
                 ]),
                 '--with-openssl=no'
