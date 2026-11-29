@@ -16,6 +16,8 @@ We divide the environment variables supported by StaticPHP into three types:
 
 You can read the comments for each parameter in [config/env.ini](https://github.com/crazywhalecc/static-php-cli/blob/v3/config/env.ini) to understand its purpose.
 
+`SPC_CCACHE=1` enables [ccache for the native GCC toolchain on Linux](../develop/system-build-tools#cache-native-gcc-compilations-with-ccache). The default is off.
+
 ## Custom environment variables
 
 Generally, you don't need to modify any of the following environment variables as they are already set to optimal values.

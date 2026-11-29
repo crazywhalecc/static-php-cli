@@ -14,6 +14,8 @@ StaticPHP 将环境变量集中到了 `config/env.ini` 文件中，你可以通�
 
 你可以阅读 [config/env.ini](https://github.com/crazywhalecc/static-php-cli/blob/v3/config/env.ini) 中每项参数的注释来了解其作用（仅限英文版）。
 
+`SPC_CCACHE=1` 可以在 Linux 上为[原生 GCC 工具链启用 ccache](../develop/system-build-tools#使用-ccache-缓存原生-gcc-编译)。默认关闭。
+
 ## 自定义环境变量
 
 一般情况下，你不需要修改任何以下环境变量，因为它们已经被设置为最佳值。

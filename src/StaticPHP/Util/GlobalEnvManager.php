@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace StaticPHP\Util;
 
+use StaticPHP\Exception\EnvironmentException;
 use StaticPHP\Exception\SPCInternalException;
 use StaticPHP\Exception\WrongUsageException;
 use StaticPHP\Runtime\SystemTarget;
+use StaticPHP\Toolchain\GccNativeToolchain;
 use StaticPHP\Toolchain\ToolchainManager;
+use StaticPHP\Util\System\LinuxUtil;
 use StaticPHP\Util\System\MacOSUtil;
 
 /**
@@ -16,6 +19,8 @@ use StaticPHP\Util\System\MacOSUtil;
 class GlobalEnvManager
 {
     private static array $env_cache = [];
+
+    private static bool $ccache_enabled = false;
 
     private static bool $initialized = false;
 
@@ -131,6 +136,9 @@ class GlobalEnvManager
      */
     public static function afterInit(): void
     {
+        if (!self::$ccache_enabled && filter_var(getenv('SPC_CCACHE'), FILTER_VALIDATE_BOOLEAN)) {
+            self::enableCcache();
+        }
         if (!filter_var(getenv('SPC_SKIP_TOOLCHAIN_CHECK'), FILTER_VALIDATE_BOOL)) {
             ToolchainManager::afterInitToolchain();
         }
@@ -143,6 +151,32 @@ class GlobalEnvManager
                 self::putenv("YACC={$yacc}");
             }
         }
+    }
+
+    private static function enableCcache(): void
+    {
+        if (PHP_OS_FAMILY !== 'Linux' || ToolchainManager::getToolchainClass() !== GccNativeToolchain::class
+            || getenv('CC') !== 'gcc' || getenv('CXX') !== 'g++') {
+            throw new WrongUsageException('SPC_CCACHE requires the native Linux GCC toolchain with CC=gcc and CXX=g++.');
+        }
+
+        $ccache = LinuxUtil::findCommand('ccache');
+        $executable = $ccache === null ? false : realpath($ccache);
+        if ($executable === false || !is_executable($executable)) {
+            throw new EnvironmentException('SPC_CCACHE is enabled, but ccache was not found on PATH. Install ccache first.');
+        }
+
+        $wrappers = sys_get_temp_dir() . '/spc-ccache-' . bin2hex(random_bytes(16));
+        if (!mkdir($wrappers, 0700)) {
+            throw new EnvironmentException('Could not create the ccache wrapper directory.');
+        }
+        register_shutdown_function(static fn () => FileSystem::removeDir($wrappers));
+        // Use ccache's compiler-name mode. Build scripts still receive gcc/g++ as single executable names.
+        if (!symlink($executable, $wrappers . '/gcc') || !symlink($executable, $wrappers . '/g++')) {
+            throw new EnvironmentException('Could not create the ccache compiler wrappers.');
+        }
+        self::putenv("PATH={$wrappers}:" . getenv('PATH'));
+        self::$ccache_enabled = true;
     }
 
     /**
