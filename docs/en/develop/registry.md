@@ -6,7 +6,7 @@ The **Registry** is StaticPHP's core extension mechanism. Think of it as a "plug
 
 StaticPHP ships with a built-in core registry (`core`) that contains all definitions for PHP and related extensions, libraries, build tools, and more. The declaration file for the `core` registry is `spc.registry.yml` in the project root, which describes the mapping between the configuration file directory (`config/pkg/`, `config/artifact/`) and the build class PSR-4 namespace (`src/Package/`).
 
-External Registries can only define new packages that don't already exist in `core`; they cannot override or modify existing definitions in the core registry. Depending on your needs, there are three ways to extend or modify StaticPHP's build capabilities:
+External Registries are intended to provide new packages that don't already exist in `core`. Redefining an existing package name from an external Registry is not supported: the loader does not currently reject a duplicate name, but the merge and the resulting build behavior are outside the compatibility contract. Depending on your needs, there are three ways to extend or modify StaticPHP's build capabilities:
 
 - **Modify the `core` registry**: Directly edit files under `src/Package` and `config/pkg/`, suitable when you want to contribute changes back to the StaticPHP mainline. Please read the [Contributing Guide](../contributing/) section on contributing new packages before submitting a PR.
 - **Vendor Mode**: Package your custom packages as a standalone sub-registry distributed as a Composer package, suitable for private packages or scenarios where you want to reuse build logic as a library. See [Extending StaticPHP](./extending/) for details.
@@ -16,7 +16,7 @@ External Registries can only define new packages that don't already exist in `co
 
 Each Registry has a declaration file, typically named `spc.registry.yml`, located in the project root or the root of a Composer package. The file format supports YAML (`.yml` / `.yaml`) and JSON (`.json`). All paths within the file are resolved relative to the directory containing the declaration file itself.
 
-In source mode (direct git clone), StaticPHP loads `spc.registry.yml` in the project root as the core registry (`core`) by default. In Vendor mode, it automatically detects whether `spc.registry.yml` exists in the current Composer package root and loads it as a standalone registry. External registries specified via the `SPC_REGISTRIES` environment variable must also contain a valid declaration file.
+In source mode (direct git clone), StaticPHP loads `spc.registry.yml` in the project root as the core registry (`core`) by default. In Vendor mode, it also loads `spc.registry.yml` from the current working directory, if present, as a standalone registry. External registries specified via the `SPC_REGISTRIES` environment variable must also contain a valid declaration file.
 
 Below is a complete example with all available fields (based on the `core` registry):
 
@@ -63,7 +63,7 @@ doctor:
 command:
   # PSR-4 namespace → directory path mapping for custom command classes
   psr-4:
-    Package\Command: src/Package\Command
+    Package\Command: src/Package/Command
   # classes: ... (same format as package.classes)
 ```
 

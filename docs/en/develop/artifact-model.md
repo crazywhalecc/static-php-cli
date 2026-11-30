@@ -452,11 +452,11 @@ artifact:
 
 ### custom
 
-Delegates download logic entirely to a PHP class under `src/Package/Artifact/`. If `func` is not specified, the class's default download method is called.
+Delegates download logic entirely to a PHP class under `src/Package/Artifact/`. The download method is bound to the artifact with the `#[CustomSource]` or `#[CustomBinary]` attribute; see [Custom Artifact](./extending/custom-artifact) for the full contract.
 
 - **Optional**:
-  - `func` — name of the specific method to invoke in the implementation class
   - `base-url` — an extra base URL the implementation can read from its artifact config, for example to assemble a download URL around a filename it computes at runtime
+  - `func` — accepted by schema validation for compatibility, but the current loader does not use it to select a method
 
 ```yaml
 artifact:

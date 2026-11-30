@@ -448,11 +448,11 @@ artifact:
 
 ### custom
 
-完全自定义的下载逻辑，由 `src/Package/Artifact/` 目录下对应的 PHP 类实现。如果不指定 `func`，则调用类的默认下载方法。
+完全自定义的下载逻辑，由 `src/Package/Artifact/` 目录下对应的 PHP 类实现。下载方法通过 `#[CustomSource]` 或 `#[CustomBinary]` 注解绑定到 artifact；完整约定见[自定义 Artifact](./extending/custom-artifact)。
 
 - **选填**：
-  - `func` — 调用实现类中的指定方法名
   - `base-url` — 实现类可从其 artifact 配置中读取的额外基础 URL，例如配合运行时计算出的文件名拼接下载地址
+  - `func` — 为兼容性而通过 schema 校验，但当前加载器不会用它选择方法
 
 ```yaml
 artifact:
