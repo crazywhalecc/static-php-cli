@@ -1,8 +1,7 @@
 # 构建指南
 
 ::: warning
-你正在阅读 StaticPHP v3 版本的文档，v2 版本将在 v3 稳定发布后废弃。v3 版本目前仍处于 alpha 阶段，
-你可以在 [这里](https://static-php.github.io/v2-docs/) 查看 v2 文档。
+你正在阅读 StaticPHP v3.0 版本的文档，v2 已废弃，其文档已归档，可在 [这里](https://static-php.github.io/v2-docs/) 查看。
 :::
 
 ## StaticPHP 是什么
@@ -55,7 +54,7 @@ StaticPHP 支持将 FrankenPHP 连同所需扩展一起静态编译，
 
 ## 社区
 
-加入我们的 [Discord 服务器](https://discord.gg/xf6Rd4pEAk)，提问、分享构建成果，与其他 StaticPHP 用户交流。
+加入我们的 [Discord 服务器](https://discord.gg/U8zgX47ER8)，提问、分享构建成果，与其他 StaticPHP 用户交流。
 
 ## 接下来
 

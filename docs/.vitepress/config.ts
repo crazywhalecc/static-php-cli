@@ -16,10 +16,10 @@ export default {
           { text: 'Contributing', link: '/en/contributing/' },
           { text: 'FAQ', link: '/en/faq/' },
           {
-            text: 'v3 (alpha)',
+            text: 'v3.0',
             items: [
-              { text: 'v3 (alpha)', link: '/en/' },
-              { text: 'v2', link: 'https://static-php.github.io/v2-docs/' },
+              { text: 'v3.0', link: '/en/' },
+              { text: 'v2 (legacy)', link: 'https://static-php.github.io/v2-docs/' },
             ],
           },
         ],
@@ -40,10 +40,10 @@ export default {
           { text: '贡献', link: '/zh/contributing/' },
           { text: 'FAQ', link: '/zh/faq/' },
           {
-            text: 'v3 (alpha)',
+            text: 'v3.0',
             items: [
-              { text: 'v3 (alpha)', link: '/zh/' },
-              { text: 'v2', link: 'https://static-php.github.io/v2-docs/' },
+              { text: 'v3.0', link: '/zh/' },
+              { text: 'v2 (legacy)', link: 'https://static-php.github.io/v2-docs/' },
             ],
           },
         ],
