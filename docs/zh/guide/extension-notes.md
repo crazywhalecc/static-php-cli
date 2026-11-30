@@ -19,6 +19,7 @@ HTTP3 支持默认未启用，需在编译时添加 `--with-libs="nghttp2,nghttp
 2. swoole 目前不支持 PHP 8.0 版本 curl 的 hook（后续有可能会修复）。
 3. 编译时只包含 `swoole` 扩展时不会完整开启支持的 Swoole 数据库协程 hook，如需使用请加入对应的 `swoole-hook-xxx` 扩展。
 4. swoole 在部分扩展组合下可能出现 `zend_mm_heap corrupted` 问题，暂未找到是什么原因导致的。
+5. Swoole 暂不支持 PHP 8.6。为 PHP 8.6 选择 `swoole` 会直接校验失败；`SPC_SKIP_PHP_VERSION_CHECK=yes` 只会绕过校验，Swoole 源码仍会编译失败。
 
 ## swoole-hook-pgsql
 

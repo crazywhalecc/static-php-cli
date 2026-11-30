@@ -22,6 +22,7 @@ For details on the solution, see [FAQ](../faq/).
 3. When compiling, if only `swoole` extension is included, the supported Swoole database coroutine hook will not be fully enabled.
    If you need to use it, please add the corresponding `swoole-hook-xxx` extension.
 4. The `zend_mm_heap corrupted` problem may occur in swoole under some extension combinations. The cause has not yet been found.
+5. Swoole does not support PHP 8.6 yet. Resolving `swoole` with PHP 8.6 fails validation; `SPC_SKIP_PHP_VERSION_CHECK=yes` only bypasses the guard and the build will still fail in the Swoole sources.
 
 ## swoole-hook-pgsql
 

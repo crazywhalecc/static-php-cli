@@ -17,20 +17,24 @@ Update any bookmarks or internal links accordingly.
 
 ## `spc` Binary Download URL Change
 
-The nightly `spc` self-contained binary has moved to a new path:
+The `spc` self-contained binary now lives under the v3 path. Stable releases are versioned; `LATEST_VERSION.txt` points at the current stable tag. Nightly development builds are separate:
 
 | | URL |
 |---|---|
 | **v2** | `https://dl.static-php.dev/static-php-cli/spc-bin/nightly/` |
-| **v3** | `https://dl.static-php.dev/v3/spc-bin/nightly/` |
+| **v3 stable** | `https://dl.static-php.dev/v3/spc-bin/<version>/` |
+| **v3 nightly** | `https://dl.static-php.dev/v3/spc-bin/nightly/` |
 
-Update any CI scripts or bootstrap commands that download the `spc` binary directly. For example:
+Update any CI scripts or bootstrap commands that download the `spc` binary directly. For stable releases:
 
 ```bash
-# v2
-curl -o spc https://dl.static-php.dev/static-php-cli/spc-bin/nightly/spc-linux-x86_64
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+curl -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-x86_64"
+```
 
-# v3
+Nightly builds remain available at the old v3 nightly path:
+
+```bash
 curl -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-x86_64
 ```
 

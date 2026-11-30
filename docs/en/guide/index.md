@@ -1,8 +1,7 @@
 # Guide
 
 ::: warning
-You are reading the documentation for StaticPHP v3. The v2 version will be deprecated after the stable release of v3. 
-The 3.0 version is currently in the alpha stage, and you can view the v2 documentation [here](https://static-php.github.io/v2-docs/).
+You are reading the documentation for StaticPHP v3.0. v2 is deprecated; its documentation is archived [here](https://static-php.github.io/v2-docs/).
 :::
 
 ## What is StaticPHP?
@@ -47,7 +46,7 @@ Build your CLI with [symfony/console](https://symfony.com/doc/current/components
 
 ## Community
 
-Join our [Discord server](https://discord.gg/xf6Rd4pEAk) to ask questions, share your builds, and connect with other StaticPHP users.
+Join our [Discord server](https://discord.gg/U8zgX47ER8) to ask questions, share your builds, and connect with other StaticPHP users.
 
 ## Next steps
 

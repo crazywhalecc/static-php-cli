@@ -14,7 +14,7 @@ yourself with [First Build](./first-build).
 | Combination | Extensions | Platforms | Typical use |
 |---|---|---|---|
 | `minimal` | 7 | Linux, macOS (x86_64, aarch64) | Small CLI tools |
-| `common` | 37 | Linux, macOS (x86_64, aarch64) | Typical web application (curl, gd, intl, PDO, redis, zip, …) |
+| `common` | 37 | Linux, macOS (x86_64, aarch64) | Typical web application (curl, gd, PDO, redis, zip, …) |
 | `bulk` | 56 | Linux, macOS (x86_64, aarch64) | Everything, including swoole, imagick, opentelemetry, protobuf |
 | `gnu-bulk` | 56 | Linux (x86_64, aarch64), glibc 2.17 target | The `bulk` set for older glibc distributions |
 | `spc-min` | 7 | Windows (x86_64) | Small CLI tools on Windows |
@@ -25,6 +25,12 @@ Every combination is published for the SAPIs `cli`, `micro` and `fpm`, except Wi
 
 The exact extension list of a build is recorded in its metadata (`build-command`), so you can always
 check what a combination contained when it was built.
+
+::: info PHP 8.6
+The hosted release currently publishes PHP 8.2–8.5. PHP 8.6 is supported by the builder, but is not
+published as a prebuilt combination yet because `bulk`/`gnu-bulk` include Swoole, which does not
+support PHP 8.6. Build 8.6 from source without Swoole if you need it now.
+:::
 
 ## Download layout
 
@@ -43,7 +49,7 @@ rev N   php-<version>-N-<sapi>-<platform>.<ext>
 
 | Field | Values |
 |---|---|
-| `<version>` | Full PHP patch version, e.g. `8.4.27` |
+| `<version>` | Full PHP patch version, e.g. `8.4.28` |
 | `<sapi>` | `cli`, `micro`, `fpm` (no `fpm` on Windows) |
 | `<platform>` | `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `win` |
 | `<ext>` | `tar.gz` on Linux/macOS, `zip` on Windows |
@@ -65,7 +71,7 @@ archives themselves are immutable.
 
 ```json
 {
-  "latest": { "8.3": "8.3.36", "8.4": "8.4.27" },
+  "latest": { "8.3": "8.3.37", "8.4": "8.4.28" },
   "version-files": { "8.3": "version_83.json", "8.4": "version_84.json" }
 }
 ```
@@ -75,18 +81,18 @@ archives themselves are immutable.
 ```json
 {
   "combination": "bulk",
-  "php-version": "8.3.36",
+  "php-version": "8.3.37",
   "revision": 1,
   "revisions": [0, 1],
   "spc-ref": "v3@565e5eb",
   "built-at": "2026-11-16T13:42:02Z",
-  "build-command": "bin/spc build --build-cli --build-micro --build-fpm \"...\" --dl-with-php=\"8.3.36\"",
+  "build-command": "bin/spc build --build-cli --build-micro --build-fpm \"...\" --dl-with-php=\"8.3.37\"",
   "artifacts": {
     "linux-aarch64": {
       "revision": 1,
       "spc-target": null,
       "cli": {
-        "file": "php-8.3.36-1-cli-linux-aarch64.tar.gz",
+        "file": "php-8.3.37-1-cli-linux-aarch64.tar.gz",
         "size": 31673079,
         "sha256": "05d98942f389441d8522a350e02ad11b77fb3e57d0101cc4dd50a4dcbd12deb9"
       }
@@ -118,7 +124,7 @@ Every archive has a checksum sidecar, and the same hash is in the metadata:
 
 ```bash
 base=https://dl.static-php.dev/v3/php-bin/bulk
-file=php-8.4.27-1-cli-linux-x86_64.tar.gz
+file=php-8.4.28-1-cli-linux-x86_64.tar.gz
 curl -fsSLO "$base/$file"
 curl -fsSLO "$base/$file.sha256"
 sha256sum -c "$file.sha256"
@@ -139,7 +145,7 @@ curl -fsSL "https://staticphp.sh/fetch.php?combination=bulk&version=8.3&format=j
 | Parameter | Values | Default |
 |---|---|---|
 | `combination` | `minimal` `common` `bulk` `gnu-bulk` `spc-min` `spc-max` | `common` |
-| `version` | `8.2` `8.3` `8.4` `8.5`, an exact patch (`8.3.36`) or `latest` | `latest` |
+| `version` | `8.2` `8.3` `8.4` `8.5`, an exact patch (`8.3.37`) or `latest` | `latest` |
 | `os` | `linux` `macos` `windows` | `linux` |
 | `arch` | `x86_64` `aarch64` (`amd64`, `x64` and `arm64` are accepted) | `x86_64` |
 | `sapi` | `cli` `micro` `fpm` (`fpm` is unix only) | `cli` |
@@ -151,14 +157,14 @@ second request:
 ```json
 {
   "combination": "bulk",
-  "version": "8.3.36",
+  "version": "8.3.37",
   "platform": "linux-aarch64",
   "sapi": "cli",
   "revision": 1,
-  "file": "php-8.3.36-1-cli-linux-aarch64.tar.gz",
+  "file": "php-8.3.37-1-cli-linux-aarch64.tar.gz",
   "size": 31673079,
   "sha256": "05d98942f389441d8522a350e02ad11b77fb3e57d0101cc4dd50a4dcbd12deb9",
-  "url": "https://dl.static-php.dev/v3/php-bin/bulk/php-8.3.36-1-cli-linux-aarch64.tar.gz"
+  "url": "https://dl.static-php.dev/v3/php-bin/bulk/php-8.3.37-1-cli-linux-aarch64.tar.gz"
 }
 ```
 
@@ -250,7 +256,7 @@ service itself.
 **CLI** — unpack and run:
 
 ```bash
-tar -xzf php-8.4.27-1-cli-linux-x86_64.tar.gz php
+tar -xzf php-8.4.28-1-cli-linux-x86_64.tar.gz php
 ./php -v
 ./php -m
 ```
@@ -259,7 +265,7 @@ tar -xzf php-8.4.27-1-cli-linux-x86_64.tar.gz php
 `micro.sfx`:
 
 ```bash
-tar -xzf php-8.4.27-1-micro-linux-x86_64.tar.gz micro.sfx
+tar -xzf php-8.4.28-1-micro-linux-x86_64.tar.gz micro.sfx
 cat micro.sfx app.phar > app
 chmod +x app
 ./app
@@ -268,7 +274,7 @@ chmod +x app
 **fpm** — needs a `php-fpm.conf`; the binary is otherwise self-contained:
 
 ```bash
-tar -xzf php-8.4.27-1-fpm-linux-x86_64.tar.gz php-fpm
+tar -xzf php-8.4.28-1-fpm-linux-x86_64.tar.gz php-fpm
 ./php-fpm -F -y ./php-fpm.conf
 ```
 
