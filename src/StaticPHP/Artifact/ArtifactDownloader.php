@@ -94,6 +94,7 @@ class ArtifactDownloader
      * @param array{
      *     parallel?: int,
      *     retry?: int,
+     *     update?: null|bool|string,
      *     custom-url?: array<string>,
      *     custom-git?: array<string>,
      *     custom-local?: array<string>,
