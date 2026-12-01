@@ -18,9 +18,14 @@ use StaticPHP\Util\System\LinuxUtil;
 class grpc
 {
     #[PatchBeforeBuild]
-    #[PatchDescription('Fix re2 pcre.h include order')]
+    #[PatchDescription('Preserve OpenSSL subject name constness and fix re2 pcre.h include order')]
     public function patchBeforeBuild(LibraryPackage $lib): bool
     {
+        FileSystem::replaceFileStr(
+            "{$lib->getSourceDir()}/src/core/tsi/ssl_transport_security_utils.cc",
+            '  X509_NAME* subject_name = X509_get_subject_name(cert);',
+            '  auto* subject_name = X509_get_subject_name(cert);',
+        );
         FileSystem::replaceFileStr(
             "{$lib->getSourceDir()}/third_party/re2/util/pcre.h",
             ["#define UTIL_PCRE_H_\n#include <stdint.h>", '#define UTIL_PCRE_H_'],
