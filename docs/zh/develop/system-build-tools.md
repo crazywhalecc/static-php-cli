@@ -152,12 +152,14 @@ Doctor 可以通过 `pkg-config` 工具 Package 安装预构建版本。如果�
 
 ## Package 构建 Executor
 
-Package 类使用三种通用 Executor 实现：
+Package 类使用以下构建 Executor。
 
 | Executor | 平台与构建系统 | 当前行为 |
 |---|---|---|
 | `UnixAutoconfExecutor` | Linux/macOS，Autoconf | 添加静态/PIC 和 `buildroot` 前缀参数，执行 `configure`、并行 `make`，并可选执行 `make install` |
 | `UnixCMakeExecutor` | Linux/macOS，CMake | 生成以 `buildroot` 为根的 toolchain 文件，固定使用 StaticPHP 的编译器和 pkg-config，禁用共享库，然后执行配置、构建和安装 |
+| `UnixCargoExecutor` | Linux/macOS，Cargo | 使用宿主机的 Rust 工具链执行锁定依赖版本的 release 构建，根据所选 C 工具链解析 CFLAGS，并返回 Cargo release 输出目录 |
+
 | `WindowsCMakeExecutor` | Windows，CMake/MSVC | 使用 x64 Visual Studio generator、静态 MSVC runtime 和 StaticPHP CMake toolchain 文件，并执行 `cmake --build --target install` |
 
 Executor 会初始化 Package 专属的 include、library 和环境路径，并使用配置的构建并发数。Unix Autoconf 失败时会保留 `config.log`，Unix CMake Executor 会把可用的配置/错误/输出日志复制到 `SPC_LOGS_DIR`。Windows CMake Executor 当前依赖通用 shell 和 output 日志，不会另行收集这些 CMake 文件。
