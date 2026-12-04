@@ -9,8 +9,6 @@ ext-pqcrypto:
       license-files: [LICENSE]
       license: ISC
   php-extension:
-    arg-type: none
-    build-static: false
     build-shared: true
     os:
       - Linux
