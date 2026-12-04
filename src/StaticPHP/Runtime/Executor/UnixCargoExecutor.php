@@ -41,7 +41,7 @@ class UnixCargoExecutor
      * @param array<string, string> $env                Build environment
      * @param null|string           $rebuild_dependency Cargo package whose cached build output must be invalidated
      */
-    public function build(array $env = [], ?string $rebuild_dependency = null): string
+    public function build(array $env = [], ?string $rebuild_dependency = null, bool $staticlib = false): string
     {
         if (($missing = self::missingCommands($env)) !== []) {
             throw new EnvironmentException(
@@ -69,7 +69,8 @@ class UnixCargoExecutor
             $shell->exec("cargo clean {$options} -p " . escapeshellarg($rebuild_dependency));
         }
         $jobs = $this->package->getBuilder()->concurrency;
-        $shell->exec("cargo build {$options} --jobs {$jobs}");
+        $command = $staticlib ? 'cargo rustc --lib --crate-type staticlib' : 'cargo build';
+        $shell->exec("{$command} {$options} --jobs {$jobs}");
 
         return $release_dir;
     }
