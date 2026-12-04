@@ -68,18 +68,24 @@ class UnixExtPhpRsExecutor
     public function buildStatic(php $php): void
     {
         $name = $this->extension->getExtensionName();
-        $cli = escapeshellarg(BUILD_BIN_PATH . '/php');
+        $cli = BUILD_BIN_PATH . '/php';
         $version = php::getPHPVersionID();
         $zts = (int) $php->getBuildOption('enable-zts', false);
         $headers = BUILD_INCLUDE_PATH . '/php';
         $config = $headers . '/main/php_config.h';
-        [$status] = shell()->execWithResult("{$cli} -n -r 'exit((int) (PHP_VERSION_ID !== {$version} || (int) PHP_ZTS !== {$zts}));'");
-        if ($status !== 0 || !is_executable(BUILD_BIN_PATH . '/php-config')
+        $probe = escapeshellarg($cli) . " -n -r 'exit((int) (PHP_VERSION_ID !== {$version} || (int) PHP_ZTS !== {$zts}));'";
+        if (!is_executable($cli) || !is_executable(BUILD_BIN_PATH . '/php-config') || !is_file($headers . '/main/php.h')
             || php::getPHPVersionID($headers, true) !== $version || !is_file($config)
-            || preg_match('/^#define ZTS 1$/m', FileSystem::readFile($config)) !== $zts) {
-            throw new WrongUsageException("Before building {$name} statically, run build:php with --build-cli --build-embed and the same PHP version and ZTS setting, omitting {$name}.");
+            || preg_match('/^#define ZTS 1$/m', FileSystem::readFile($config)) !== $zts
+            || shell()->execWithResult($probe, false)[0] !== 0) {
+            logger()->info('Building the PHP CLI and headers for ext-php-rs');
+            $php->configureForUnix($php, $php->getInstaller(), bootstrap_cli: true);
+            $php->runStage([php::class, 'makeForUnix'], ['bootstrap_cli' => true]);
+            shell()->cd($php->getSourceDir())->exec('make INSTALL_ROOT=' . escapeshellarg(BUILD_ROOT_PATH) . ' install-headers install-programs');
+            $php->patchUnixEmbedScripts();
+            $cli = $php->getSourceDir() . '/sapi/cli/php';
         }
-        $release = $this->build(true);
+        $release = $this->build(true, $cli);
         // A relocatable object also becomes a regular member of a static libphp.a.
         $symbol = (SystemTarget::getTargetOS() === 'Darwin' ? '_' : '') . "{$name}_get_module";
         $compiler = getenv('CC') ?: 'cc';
@@ -98,11 +104,11 @@ class UnixExtPhpRsExecutor
         $this->extension->setOutput('Shared extension path', $module);
     }
 
-    private function build(bool $static): string
+    private function build(bool $static, string $cli = BUILD_BIN_PATH . '/php'): string
     {
         // The PHP ABI may change even when php-config and php keep the same paths.
         return (new UnixCargoExecutor($this->extension))->build([
-            'PHP' => BUILD_BIN_PATH . '/php',
+            'PHP' => $cli,
             'PHP_CONFIG' => BUILD_BIN_PATH . '/php-config',
             'PHPRC' => '/dev/null',
             'PHP_INI_SCAN_DIR' => '/dev/null',
