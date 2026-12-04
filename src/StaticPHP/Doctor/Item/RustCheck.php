@@ -17,6 +17,8 @@ use Symfony\Component\Console\Input\InputInterface;
 #[OptionalCheck([self::class, 'isRequested'])]
 class RustCheck
 {
+    private const MINIMUM_RUSTC_VERSION = '1.85.0';
+
     public static function isRequested(): bool
     {
         $input = ApplicationContext::getContainer()->get(InputInterface::class);
@@ -31,9 +33,24 @@ class RustCheck
         if (UnixUtil::findCommand(getenv('RUSTFMT') ?: 'rustfmt') === null) {
             $missing[] = 'rustfmt';
         }
-        return $missing === []
-            ? CheckResult::ok()
-            : CheckResult::fail('Missing Rust tools: ' . implode(', ', $missing), 'install-rust');
+        if ($missing !== []) {
+            return CheckResult::fail('Missing Rust tools: ' . implode(', ', $missing), 'install-rust');
+        }
+
+        $rustc = getenv('RUSTC') ?: 'rustc';
+        [$status, $output] = shell(false)->execWithResult(escapeshellarg($rustc) . ' --version', false);
+        if ($status !== 0 || !preg_match('/\brustc\s+(\d+\.\d+\.\d+)/', implode("\n", $output), $matches)) {
+            return CheckResult::fail(
+                'Could not determine the Rust compiler version; pqcrypto requires rustc >= ' . self::MINIMUM_RUSTC_VERSION . '. Please upgrade Rust (for example, with rustup).'
+            );
+        }
+        if (version_compare($matches[1], self::MINIMUM_RUSTC_VERSION, '<')) {
+            return CheckResult::fail(
+                'Rust compiler ' . $matches[1] . ' is too old; pqcrypto requires rustc >= ' . self::MINIMUM_RUSTC_VERSION . '. Please upgrade Rust (for example, with rustup).'
+            );
+        }
+
+        return CheckResult::ok();
     }
 
     #[FixItem('install-rust')]

@@ -6,3 +6,5 @@
 | Executor | 平台 | 用途 |
 |---|---|---|
 | `UnixCargoExecutor` | Linux/macOS，Cargo | 使用宿主机的 Rust 工具链执行锁定依赖版本的 release 构建，根据所选 C 工具链解析 CFLAGS，并返回 Cargo release 输出目录 |
+
+**无用代码消除**：在 Linux 上，`-ffunction-sections -fdata-sections` 配合 `--gc-sections` 可移除未使用的函数和数据，让二进制更精简。macOS 默认不启用 dead stripping：静态链接器认为未使用的符号仍可能被动态加载的共享扩展引用，因此保留这些符号有助于确保扩展兼容性。
