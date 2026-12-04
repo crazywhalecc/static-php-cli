@@ -235,13 +235,14 @@ spc craft [path/to/craft.yml]
 检查当前环境是否满足编译要求。
 
 ```bash
-spc doctor [--auto-fix[=never]]
+spc doctor [--auto-fix[=never]] [--with-rust]
 ```
 
 | 选项                 | 说明                   |
 |--------------------|----------------------|
 | `--auto-fix`       | 自动修复检测到的问题（使用系统包管理器） |
 | `--auto-fix=never` | 仅报告问题，不尝试自动修复        |
+| `--with-rust`      | 检查并安装 Rust 工具 |
 
 ## dev:shell
 

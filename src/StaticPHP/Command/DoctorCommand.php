@@ -14,6 +14,7 @@ class DoctorCommand extends BaseCommand
     public function configure(): void
     {
         $this->addOption('auto-fix', null, InputOption::VALUE_OPTIONAL, 'Automatically fix failed items (if possible)', false);
+        $this->addOption('with-rust', null, InputOption::VALUE_NONE, 'Check and install Rust tools');
     }
 
     public function handle(): int

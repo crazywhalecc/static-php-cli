@@ -203,7 +203,7 @@ openssl:
 
   # 包安装完成后注入到全局 PATH 的目录列表，支持路径占位符（见下方说明）
   path:
-    - '{pkg_root_path}/rust/bin'
+    - '{pkg_root_path}/my-tool/bin'
 
   # 包安装完成后设置的环境变量（覆盖已有值），支持路径占位符
   env:

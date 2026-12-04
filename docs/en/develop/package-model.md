@@ -207,7 +207,7 @@ Allowed fields for `library`:
   # List of directories injected into the global PATH after the package is installed.
   # Path placeholders are supported (see below for details).
   path:
-    - '{pkg_root_path}/rust/bin'
+    - '{pkg_root_path}/my-tool/bin'
 
   # Environment variables set after the package is installed (overwrites existing values).
   # Path placeholders are supported.
