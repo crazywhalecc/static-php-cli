@@ -159,7 +159,7 @@ Package classes use the following build executors.
 | `UnixAutoconfExecutor` | Linux/macOS, Autoconf | Adds static/PIC and `buildroot` prefix arguments, runs `configure`, parallel `make`, and optionally `make install` |
 | `UnixCMakeExecutor` | Linux/macOS, CMake | Generates a toolchain file rooted at `buildroot`, pins StaticPHP's compilers and pkg-config, disables shared libraries, then configures, builds, and installs |
 | `UnixCargoExecutor` | Linux/macOS, Cargo | Runs locked release builds with the host's Rust toolchain and resolves CFLAGS for the selected C toolchain. Returns the Cargo release directory |
-| `UnixExtPhpRsExecutor` | Native Linux/macOS, ext-php-rs | Builds shared extensions or links one Rust extension into PHP. For static pqcrypto, first run `bin/spc build:php "" --build-cli --build-embed` to install the CLI, php-config and headers. Then run `bin/spc build:php pqcrypto --build-cli` with the same PHP version and ZTS setting. |
+| `UnixExtPhpRsExecutor` | Native Linux/macOS, ext-php-rs | Builds shared and static Rust extensions. For static builds, StaticPHP automatically builds a matching PHP CLI and headers for bindgen when needed. |
 | `WindowsCMakeExecutor` | Windows, CMake/MSVC | Uses the x64 Visual Studio generator, the static MSVC runtime, a StaticPHP CMake toolchain file, and `cmake --build --target install` |
 
 The executors initialize package-specific include, library, and environment paths and use the configured build concurrency. Unix Autoconf failures preserve `config.log`, and the Unix CMake executor copies available configure/error/output logs to `SPC_LOGS_DIR`. The Windows CMake executor currently relies on the general shell and output logs instead of collecting those CMake files separately.
