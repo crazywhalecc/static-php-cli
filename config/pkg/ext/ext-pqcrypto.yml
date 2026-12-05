@@ -10,6 +10,7 @@ ext-pqcrypto:
       license: ISC
   php-extension:
     build-shared: true
+    native-libc: true
     os:
       - Linux
       - Darwin
