@@ -1,0 +1,12 @@
+ext-phpser:
+  type: php-extension
+  artifact:
+    source:
+      type: ghtar
+      repo: iliaal/phpser
+      prefer-stable: true
+    metadata:
+      license-files: [LICENSE]
+      license: BSD-3-Clause
+  suggests:
+    - ext-session

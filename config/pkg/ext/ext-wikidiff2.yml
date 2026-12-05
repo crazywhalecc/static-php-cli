@@ -1,0 +1,18 @@
+ext-wikidiff2:
+  type: php-extension
+  artifact:
+    source:
+      type: git
+      url: 'https://github.com/wikimedia/mediawiki-php-wikidiff2'
+      rev: master
+    metadata:
+      license-files: [COPYING]
+      license: GPL-2.0-or-later
+  depends:
+    - libthai
+  lang: cpp
+  php-extension:
+    os:
+      - Linux
+      - Darwin
+    arg-type: enable
