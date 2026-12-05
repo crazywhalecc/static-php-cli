@@ -19,7 +19,12 @@ class sqlite
     #[BuildFor('Linux')]
     public function buildUnix(LibraryPackage $lib): void
     {
-        UnixAutoconfExecutor::create($lib)->configure()->make();
+        UnixAutoconfExecutor::create($lib)
+            // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
+            ->removeConfigureArgs('--with-pic', '--enable-pic')
+            ->configure()
+            // With gcc the sqlite3 shell links without -lm, and PHP needs the library alone.
+            ->make('libsqlite3.a', 'install-lib install-headers install-pc');
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
 

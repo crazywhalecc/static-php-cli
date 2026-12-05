@@ -1,7 +1,7 @@
 sqlite:
   type: library
   artifact:
-    source: 'https://www.sqlite.org/2024/sqlite-autoconf-3450200.tar.gz'
+    source: 'https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz'
     metadata:
       license-files: ['@/sqlite.txt']
       license: Unlicense
