@@ -296,6 +296,7 @@ class ConfigValidatorTest extends TestCase
                 'php-extension' => [
                     'zend-extension' => false,
                     'build-shared' => true,
+                    'native-libc' => true,
                 ],
             ],
         ];

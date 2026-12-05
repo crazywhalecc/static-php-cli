@@ -184,7 +184,15 @@ class GenExtTestMatrixCommand extends BaseCommand
             $covered = [];
             $groups = [];
             $orphans = [];
-            $standalone_set = array_fill_keys(self::STANDALONE, true);
+            // Extensions that link host objects (php-extension.native-libc) cannot target a libc
+            // different from the runner's, so they always get their own entry.
+            $host_libc_set = [];
+            foreach ($os_regular as $pkg_name => $config) {
+                if ($config['php-extension']['native-libc'] ?? false) {
+                    $host_libc_set[$this->displayName($pkg_name)] = true;
+                }
+            }
+            $standalone_set = array_fill_keys(array_merge(self::STANDALONE, array_keys($host_libc_set)), true);
             $standalone_isolated = self::STANDALONE_ISOLATED;
 
             foreach (array_merge($roots, $non_roots) as $ext) {
@@ -234,12 +242,13 @@ class GenExtTestMatrixCommand extends BaseCommand
             sort($groups);
             foreach ($groups as $group) {
                 $extra = $this->extraBuildFlags($group);
+                $prefix = $os === 'linux' && array_intersect(explode(',', $group), array_keys($host_libc_set)) ? 'SPC_TARGET=native-native ' : '';
                 $entries[] = [
                     'runner' => $os_info['runner'],
                     'os' => $os,
                     'arch' => $os_info['arch'],
                     'extension' => $group,
-                    'build-args' => './bin/spc build "' . $group . '" ' . self::BUILD_TARGETS . ($extra !== '' ? ' ' . $extra : ''),
+                    'build-args' => $prefix . './bin/spc build "' . $group . '" ' . self::BUILD_TARGETS . ($extra !== '' ? ' ' . $extra : ''),
                 ];
             }
         }
