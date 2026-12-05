@@ -52,7 +52,7 @@ class UnixCargoExecutor
         }
 
         $source = $this->package->getSourceRoot();
-        if (is_a(ToolchainManager::getToolchainClass(), GccNativeToolchain::class, true)) {
+        if (ToolchainManager::getToolchainClass() === GccNativeToolchain::class) {
             // Use the target whose standard library ships with the host compiler.
             $rustc = $env['RUSTC'] ?? (getenv('RUSTC') ?: 'rustc');
             [$status, $output] = shell()->setEnv($env)->execWithResult(escapeshellarg($rustc) . ' --print host-tuple');
