@@ -18,7 +18,7 @@ class UnixExtPhpRsExecutor
     public function validate(): void
     {
         $host_libc = PHP_OS_FAMILY === 'Linux' ? (LinuxUtil::isMuslDist() ? 'musl' : 'glibc') : null;
-        if (SystemTarget::isCrossCompiling() || SystemTarget::getLibc() !== $host_libc) {
+        if (SystemTarget::getTargetOS() !== PHP_OS_FAMILY || SystemTarget::getTargetArch() !== GNU_ARCH || SystemTarget::getLibc() !== $host_libc) {
             throw new WrongUsageException($this->extension->getName() . ' requires a native build matching the host libc.');
         }
         if ($this->extension->isBuildShared() && !$this->extension->getInstaller()->isPackageResolved('php-cli')) {
@@ -26,11 +26,11 @@ class UnixExtPhpRsExecutor
         }
     }
 
-    public function prepareGlue(): string
+    public function prepareGlue(): void
     {
         $name = $this->extension->getExtensionName();
         $upper = strtoupper($name);
-        $dir = $this->extension->getSourceRoot() . '/target/php-glue';
+        $dir = SOURCE_PATH . "/php-src/ext/{$name}";
         FileSystem::createDir($dir);
         FileSystem::writeFile("{$dir}/config.m4", <<<M4
             PHP_ARG_ENABLE([{$name}], [whether to enable {$name}], [AS_HELP_STRING([--enable-{$name}], [Enable {$name}])], [no])
@@ -62,7 +62,6 @@ class UnixExtPhpRsExecutor
             }
 
             C);
-        return $dir;
     }
 
     public function buildStatic(php $php): void
@@ -91,7 +90,7 @@ class UnixExtPhpRsExecutor
         $compiler = getenv('CC') ?: 'cc';
         $object = "{$release}/{$name}_rust.o";
         shell()->cd($release)->exec("{$compiler} -nostdlib -r -Wl,-u,{$symbol} -o " . escapeshellarg($object) . ' ' . escapeshellarg("lib{$name}.a"));
-        shell()->exec('ln -sf ' . escapeshellarg($object) . ' ' . escapeshellarg($this->extension->getBuildDir() . "/{$name}_rust.o"));
+        shell()->exec('ln -sf ' . escapeshellarg($object) . ' ' . escapeshellarg(SOURCE_PATH . "/php-src/ext/{$name}/{$name}_rust.o"));
     }
 
     public function buildShared(): void

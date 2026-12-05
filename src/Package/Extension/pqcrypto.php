@@ -21,9 +21,12 @@ class pqcrypto extends PhpExtensionPackage
         (new UnixExtPhpRsExecutor($this))->validate();
     }
 
-    public function getInTreeSourceRoot(): string
+    #[BeforeStage('php', [php::class, 'buildconfForUnix'], 'ext-pqcrypto')]
+    public function prepareStaticGlue(): void
     {
-        return $this->isBuildStatic() ? (new UnixExtPhpRsExecutor($this))->prepareGlue() : $this->getSourceRoot();
+        if ($this->isBuildStatic()) {
+            (new UnixExtPhpRsExecutor($this))->prepareGlue();
+        }
     }
 
     #[BeforeStage('php', [php::class, 'configureForUnix'], 'ext-pqcrypto')]

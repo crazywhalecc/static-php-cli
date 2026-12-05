@@ -58,9 +58,9 @@ class UnixCargoExecutor
         $options = '--locked --release --target ' . escapeshellarg($target) . ' --target-dir target';
 
         $config = (new SPCConfigUtil(['no_php' => !$this->package instanceof PhpExtensionPackage]))
-            ->configForResolvedBuild([$this->package->getName()], $this->package->getInstaller());
+            ->config([$this->package->getName()]);
         $shell = shell()->cd($source)->setEnv(['CFLAGS' => $config['cflags']])->setEnv($env);
-        if (ToolchainManager::getToolchain() instanceof ZigToolchain) {
+        if (is_a(ToolchainManager::getToolchainClass(), ZigToolchain::class, true)) {
             // The cc crate adds a Rust target triple that Zig rejects. SPC's wrapper supplies the target.
             $shell->setEnv(['CRATE_CC_NO_DEFAULTS' => '1']);
         }

@@ -4,6 +4,7 @@ ext-phpser:
     source:
       type: ghtar
       repo: iliaal/phpser
+      extract: php-src/ext/phpser
       prefer-stable: true
     metadata:
       license-files: [LICENSE]

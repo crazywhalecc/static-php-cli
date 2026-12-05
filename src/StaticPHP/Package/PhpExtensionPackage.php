@@ -77,11 +77,6 @@ class PhpExtensionPackage extends Package
         return parent::getSourceRoot();
     }
 
-    public function getInTreeSourceRoot(): string
-    {
-        return $this->getSourceRoot();
-    }
-
     public function getExtensionName(): string
     {
         return str_replace('ext-', '', $this->getName());
