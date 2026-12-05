@@ -13,17 +13,24 @@ class FileList implements DownloadTypeInterface, CheckUpdateInterface
 {
     public function download(string $name, array $config, ArtifactDownloader $downloader): DownloadResult
     {
-        [$filename, $version, $versions] = $this->fetchFileList($name, $config, $downloader);
+        [$file, $version] = $this->fetchFileList($name, $config, $downloader);
         if (isset($config['download-url'])) {
-            $url = str_replace(['{file}', '{version}'], [$filename, $version], $config['download-url']);
+            $url = str_replace(['{file}', '{version}'], [$file, $version], $config['download-url']);
         } else {
-            $url = $config['url'] . $filename;
+            $url = $config['url'] . $file;
         }
-        $filename = end($versions);
+        $filename = basename($file);
         $path = DOWNLOAD_PATH . DIRECTORY_SEPARATOR . $filename;
         logger()->debug("Downloading {$name} from URL: {$url}");
         default_shell()->executeCurlDownload($url, $path, retries: $downloader->getRetry());
-        return DownloadResult::archive($filename, $config, $config['extract'] ?? null, version: $version, downloader: static::class);
+        return DownloadResult::archive(
+            $filename,
+            $config,
+            $config['extract'] ?? null,
+            version: $version,
+            metadata: ['resolved_url' => $url],
+            downloader: static::class,
+        );
     }
 
     public function checkUpdate(string $name, array $config, ?string $old_version, ArtifactDownloader $downloader): CheckUpdateResult
