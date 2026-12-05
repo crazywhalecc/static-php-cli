@@ -39,7 +39,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class ConsoleApplication extends Application
 {
-    public const string VERSION = '3.0.0';
+    public const string VERSION = '3.0.1';
 
     private static array $additional_commands = [];
 
