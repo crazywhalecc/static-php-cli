@@ -77,6 +77,13 @@ class PhpExtensionPackage extends Package
         return parent::getSourceRoot();
     }
 
+    public function getUnixSharedModulePath(): string
+    {
+        return BUILD_MODULES_PATH . '/' . $this->getExtensionName()
+            . (preg_match('/-release\s+(\S+)/', (string) getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS'), $m) ? "-{$m[1]}" : '')
+            . '.so';
+    }
+
     public function getExtensionName(): string
     {
         return str_replace('ext-', '', $this->getName());
@@ -492,10 +499,7 @@ class PhpExtensionPackage extends Package
         $this->runStage([$this, 'configureForUnix'], ['env' => $env]);
         $this->runStage([$this, 'makeForUnix'], ['env' => $env]);
 
-        // libtool's -release X gives $name-X.so as the real file
-        $soFile = BUILD_MODULES_PATH . '/' . $this->getExtensionName()
-            . (preg_match('/-release\s+(\S+)/', (string) getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS'), $m) ? "-{$m[1]}" : '')
-            . '.so';
+        $soFile = $this->getUnixSharedModulePath();
         if (!file_exists($soFile)) {
             throw new ValidationException("Extension {$this->getExtensionName()} build failed: {$soFile} not found", validation_module: "Extension {$this->getExtensionName()} build");
         }

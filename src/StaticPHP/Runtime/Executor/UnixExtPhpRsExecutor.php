@@ -98,8 +98,12 @@ class UnixExtPhpRsExecutor
         $name = $this->extension->getExtensionName();
         $release = $this->build(false);
         $suffix = SystemTarget::getTargetOS() === 'Darwin' ? 'dylib' : 'so';
-        $module = BUILD_MODULES_PATH . "/{$name}.so";
+        $module = $this->extension->getUnixSharedModulePath();
         $this->extension->getBuilder()->deployBinary("{$release}/lib{$name}.{$suffix}", $module, false);
+        $alias = BUILD_MODULES_PATH . "/{$name}.so";
+        if ($module !== $alias) {
+            shell()->exec('ln -sfn ' . escapeshellarg(basename($module)) . ' ' . escapeshellarg($alias));
+        }
         $this->extension->setOutput('Shared extension path', $module);
     }
 
