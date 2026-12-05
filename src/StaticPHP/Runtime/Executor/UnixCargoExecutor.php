@@ -8,6 +8,7 @@ use StaticPHP\Exception\EnvironmentException;
 use StaticPHP\Package\Package;
 use StaticPHP\Package\PhpExtensionPackage;
 use StaticPHP\Runtime\SystemTarget;
+use StaticPHP\Toolchain\GccNativeToolchain;
 use StaticPHP\Toolchain\ToolchainManager;
 use StaticPHP\Toolchain\ZigToolchain;
 use StaticPHP\Util\SPCConfigUtil;
@@ -51,9 +52,19 @@ class UnixCargoExecutor
         }
 
         $source = $this->package->getSourceRoot();
-        $arch = SystemTarget::getTargetArch();
-        $libc = SystemTarget::getLibc() === 'musl' ? 'musl' : 'gnu';
-        $target = SystemTarget::getTargetOS() === 'Darwin' ? "{$arch}-apple-darwin" : "{$arch}-unknown-linux-{$libc}";
+        if (is_a(ToolchainManager::getToolchainClass(), GccNativeToolchain::class, true)) {
+            // Use the target whose standard library ships with the host compiler.
+            $rustc = $env['RUSTC'] ?? (getenv('RUSTC') ?: 'rustc');
+            [$status, $output] = shell()->setEnv($env)->execWithResult(escapeshellarg($rustc) . ' --print host-tuple');
+            $target = trim($output[0] ?? '');
+            if ($status !== 0 || $target === '') {
+                throw new EnvironmentException("Cannot determine the native Rust target using {$rustc}.");
+            }
+        } else {
+            $arch = SystemTarget::getTargetArch();
+            $libc = SystemTarget::getLibc() === 'musl' ? 'musl' : 'gnu';
+            $target = SystemTarget::getTargetOS() === 'Darwin' ? "{$arch}-apple-darwin" : "{$arch}-unknown-linux-{$libc}";
+        }
         $release_dir = "{$source}/target/{$target}/release";
         $options = '--locked --release --target ' . escapeshellarg($target) . ' --target-dir target';
 
