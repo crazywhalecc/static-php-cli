@@ -23,7 +23,6 @@ class SourcePatcher
      */
     public static function patchFile(string $patch_name, string $cwd, bool $reverse = false): bool
     {
-        logger()->debug('Applying ' . ($reverse ? 'reverse ' : '') . "patch [{$patch_name}] at [{$cwd}]");
         if (FileSystem::isRelativePath($patch_name)) {
             $patch_file = ROOT_DIR . "/src/globals/patch/{$patch_name}";
         } else {
@@ -62,6 +61,8 @@ class SourcePatcher
             // Patch already applied
             return true;
         }
+
+        logger()->debug('Applying ' . ($reverse ? 'reverse ' : '') . "patch [{$patch_name}] at [{$cwd}]");
 
         // Apply patch
         $apply_cmd = $cd_cmd
