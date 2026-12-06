@@ -1,7 +1,11 @@
 sqlite:
   type: library
   artifact:
-    source: 'https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz'
+    source:
+      type: filelist
+      url: 'https://www.sqlite.org/download.html'
+      regex: '~^PRODUCT,(?<version>\d+(?:\.\d+){2,3}),(?<file>\d{4}/sqlite-autoconf-\d+\.tar\.gz),~m'
+      download-url: 'https://www.sqlite.org/{file}'
     metadata:
       license-files: ['@/sqlite.txt']
       license: Unlicense
