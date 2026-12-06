@@ -54,6 +54,7 @@ The exact list is target-aware. The current core Registry provides these groups:
 | Common | At least one Registry is loaded; the host OS is Linux, macOS, or Windows |
 | Linux | Distribution build-tool baseline, CMake 3.22+, `re2c` 1.0.3+, and Linux headers on musl distributions |
 | macOS | Homebrew or MacPorts, required build commands, GNU Bison 3+, and the selected Homebrew/MacPorts LLVM variant |
+| Linux and macOS with `--with-rust` | Host Rust tools and libclang |
 | Windows target | `vswhere`, Visual Studio C++ tools, Git `patch.exe`, managed MSYS2, `7za.exe`, and the initialized MSVC command environment |
 | Unix target | StaticPHP-managed and functional `pkg-config` |
 | Zig toolchain | Installed StaticPHP `zig` tool package |
