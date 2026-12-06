@@ -11,6 +11,7 @@ use StaticPHP\Package\LibraryPackage;
 use StaticPHP\Runtime\Executor\UnixAutoconfExecutor;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Util\FileSystem;
+use StaticPHP\Util\SharedLibraryUtil;
 
 #[Library('sqlite')]
 class sqlite
@@ -19,12 +20,15 @@ class sqlite
     #[BuildFor('Linux')]
     public function buildUnix(LibraryPackage $lib): void
     {
-        UnixAutoconfExecutor::create($lib)
-            // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
-            ->removeConfigureArgs('--with-pic', '--enable-pic')
-            ->configure()
-            // With gcc the sqlite3 shell links without -lm, and PHP needs the library alone.
-            ->make('libsqlite3.a', 'install-lib install-headers install-pc');
+        // SQLite's autosetup builds PIC itself and rejects the autoconf flags.
+        $executor = UnixAutoconfExecutor::create($lib)
+            ->removeConfigureArgs('--with-pic', '--enable-pic');
+        if (SharedLibraryUtil::buildsShared($lib)) {
+            $executor->addConfigureArgs('--soname=legacy');
+        }
+        // Let autosetup discover the link dependencies it records for SQLite consumers.
+        $executor->configure('LIBS=')
+            ->make('libsqlite3.a', 'install-lib install-dll install-headers install-pc');
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
 
