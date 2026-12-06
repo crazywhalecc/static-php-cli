@@ -2,9 +2,8 @@ ext-wikidiff2:
   type: php-extension
   artifact:
     source:
-      type: git
-      url: 'https://github.com/wikimedia/mediawiki-php-wikidiff2'
-      rev: master
+      type: pie
+      repo: wikimedia/wikidiff2
     metadata:
       license-files: [COPYING]
       license: GPL-2.0-or-later
