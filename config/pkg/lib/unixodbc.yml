@@ -1,7 +1,11 @@
 unixodbc:
   type: library
   artifact:
-    source: 'https://www.unixodbc.org/unixODBC-2.3.12.tar.gz'
+    source:
+      type: filelist
+      url: 'https://www.unixodbc.org/download.html'
+      regex: '~HREF="(?<file>unixODBC-(?<version>\d+\.\d+\.\d+)\.tar\.gz)"~i'
+      download-url: 'https://www.unixodbc.org/{file}'
     metadata:
       license-files: [COPYING]
       license: LGPL-2.1-only
