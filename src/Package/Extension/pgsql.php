@@ -79,12 +79,12 @@ class pgsql extends PhpExtensionPackage
 
     #[BeforeStage('php', [php::class, 'buildconfForWindows'], 'ext-pgsql')]
     #[PatchDescription('Link the Win32 system libraries the static libpq needs')]
-    public function patchConfigW32ForWindows(TargetPackage $package): void
+    public function patchConfigW32ForWindows(TargetPackage $package): bool
     {
         $config = "{$package->getSourceDir()}\\ext\\pgsql\\config.w32";
 
         if (str_contains(FileSystem::readFile($config), 'LIBS_PGSQL')) {
-            return;
+            return false;
         }
 
         // libpq uses SSPI for Windows auth (secur32) and the static libcrypto behind it
@@ -96,6 +96,7 @@ class pgsql extends PhpExtensionPackage
             'EXTENSION("pgsql", "pgsql.c", PHP_PGSQL_SHARED, "/DZEND_ENABLE_STATIC_TSRMLS_CACHE=1");' . "\n\t\t" .
             'ADD_FLAG("LIBS_PGSQL", "secur32.lib crypt32.lib");'
         );
+        return true;
     }
 
     public function getSharedExtensionEnv(): array

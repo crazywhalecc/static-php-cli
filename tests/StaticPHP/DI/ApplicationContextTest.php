@@ -7,10 +7,13 @@ namespace Tests\StaticPHP\DI;
 use DI\Container;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
+use Psr\Log\LogLevel;
+use StaticPHP\Attribute\PatchDescription;
 use StaticPHP\DI\ApplicationContext;
 use StaticPHP\DI\CallbackInvoker;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use ZM\Logger\ConsoleLogger;
 
 /**
  * @internal
@@ -275,6 +278,50 @@ class ApplicationContextTest extends TestCase
         $this->assertEquals('called', $result);
     }
 
+    public function testInvokeLogsPatchDescriptionWhenPatchApplied(): void
+    {
+        ApplicationContext::initialize();
+
+        $patches = new class {
+            #[PatchDescription('patch returning true')]
+            public function applied(): bool
+            {
+                return true;
+            }
+
+            #[PatchDescription('patch returning nothing')]
+            public function withoutReturnValue(): void {}
+        };
+
+        $messages = $this->captureLogMessages(function () use ($patches) {
+            $this->assertTrue(ApplicationContext::invoke([$patches, 'applied']));
+            $this->assertNull(ApplicationContext::invoke([$patches, 'withoutReturnValue']));
+        });
+
+        $this->assertCount(2, $messages);
+        $this->assertStringContainsString('patch returning true', $messages[0]);
+        $this->assertStringContainsString('patch returning nothing', $messages[1]);
+    }
+
+    public function testInvokeDoesNotLogPatchDescriptionWhenPatchSkipped(): void
+    {
+        ApplicationContext::initialize();
+
+        $patches = new class {
+            #[PatchDescription('patch returning false')]
+            public function skipped(): bool
+            {
+                return false;
+            }
+        };
+
+        $messages = $this->captureLogMessages(function () use ($patches) {
+            $this->assertFalse(ApplicationContext::invoke([$patches, 'skipped']));
+        });
+
+        $this->assertSame([], $messages);
+    }
+
     public function testIsDebugDefaultsFalse(): void
     {
         ApplicationContext::initialize();
@@ -429,5 +476,30 @@ class ApplicationContextTest extends TestCase
         $this->assertNotSame($invoker1, $invoker2);
         // But getInvoker() and container should still be consistent
         $this->assertSame($invoker2, $invoker3);
+    }
+
+    /**
+     * Run the callback and return the [PATCH] messages logged while it ran.
+     *
+     * @return string[]
+     */
+    private function captureLogMessages(callable $callback): array
+    {
+        global $ob_logger;
+        $original = $ob_logger;
+        $messages = [];
+        $ob_logger = new ConsoleLogger(LogLevel::ERROR);
+        $ob_logger->addLogCallback(function ($level, $output, $message) use (&$messages) {
+            if (str_contains($message, '[PATCH]')) {
+                $messages[] = $message;
+            }
+            return false;
+        });
+        try {
+            $callback();
+        } finally {
+            $ob_logger = $original;
+        }
+        return $messages;
     }
 }

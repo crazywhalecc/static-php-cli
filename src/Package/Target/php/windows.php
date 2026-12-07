@@ -276,15 +276,16 @@ trait windows
 
     #[BeforeStage('php', [self::class, 'makeMicroForWindows'])]
     #[PatchDescription('Add /FORCE:MULTIPLE to the micro.sfx link, matching the CLI and CGI targets')]
-    public function patchMicroTarget(TargetPackage $package): void
+    public function patchMicroTarget(TargetPackage $package): bool
     {
         $makefile = "{$package->getSourceDir()}\\Makefile";
         if (str_contains(FileSystem::readFile($makefile), 'LDFLAGS_MICRO=/FORCE:MULTIPLE')) {
-            return;
+            return false;
         }
         // Same reason as the php.exe and php-cgi.exe targets: extension-bundled libs duplicate
         // symbols from php's own objects and the link fails with LNK2005.
         FileSystem::replaceFileStr($makefile, "\r\nLDFLAGS_MICRO=", "\r\nLDFLAGS_MICRO=/FORCE:MULTIPLE /ignore:4006 ");
+        return true;
     }
 
     #[Stage]

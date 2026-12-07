@@ -59,7 +59,7 @@ class swoole extends PhpExtensionPackage
 
     #[BeforeStage('php', [php::class, 'makeForUnix'], 'ext-swoole')]
     #[PatchDescription('Fix swoole with event extension <util.h> conflict bug on macOS')]
-    public function patchBeforeMake2(): void
+    public function patchBeforeMake2(): bool
     {
         if (SystemTarget::getTargetOS() === 'Darwin') {
             // Fix swoole with event extension <util.h> conflict bug
@@ -69,25 +69,27 @@ class swoole extends PhpExtensionPackage
                 'include <util.h>',
                 "include \"{$util_path}\"",
             );
+            return true;
         }
+        return false;
     }
 
     #[BeforeStage('php', [php::class, 'makeForUnix'], 'ext-swoole')]
     #[PatchDescription('Keep PHP snprintf/vsnprintf macros away from Swoole bundled nlohmann/json')]
-    public function patchBeforeMake3(): void
+    public function patchBeforeMake3(): bool
     {
         $file = $this->getBuildDir() . '/ext-src/swoole_admin_server.cc';
         if (!is_file($file)) {
-            return;
+            return false;
         }
 
         $content = FileSystem::readFile($file);
         if (str_contains($content, 'SPC_SWOOLE_SNPRINTF_UNDEF')) {
-            return;
+            return false;
         }
         if (!str_contains($content, '#include "php_swoole_server.h"') || !str_contains($content, '#include "nlohmann/json.hpp"')) {
             logger()->warning("Swoole snprintf patch skipped: unexpected include layout in {$file}");
-            return;
+            return false;
         }
 
         // php.h includes main/snprintf.h, which does `#define snprintf ap_php_snprintf`
@@ -114,20 +116,21 @@ class swoole extends PhpExtensionPackage
                 $source
             );
         });
+        return true;
     }
 
     #[BeforeStage('php', [php::class, 'makeForUnix'], 'ext-swoole')]
     #[PatchDescription('Fix Swoole 6.2.3 misc.cc using sw_usleep without including swoole_posix.h')]
-    public function patchBeforeMake4(): void
+    public function patchBeforeMake4(): bool
     {
         $file = $this->getBuildDir() . '/src/core/misc.cc';
         if (!is_file($file)) {
-            return;
+            return false;
         }
 
         $content = FileSystem::readFile($file);
         if (!str_contains($content, 'sw_usleep(')) {
-            return;
+            return false;
         }
 
         // Swoole 6.2.3 replaced usleep() with sw_usleep() in misc.cc, but sw_usleep is
@@ -135,6 +138,7 @@ class swoole extends PhpExtensionPackage
         // Linux happens to pull it in through another header; macOS does not. Upstream
         // master and 6.2.2 use usleep() here, so restore that portable call.
         FileSystem::replaceFileRegex($file, '/\bsw_usleep\(([^)]*)\);/', 'usleep($1);');
+        return true;
     }
 
     #[BeforeStage('php', [php::class, 'makeForUnix'], 'ext-swoole')]

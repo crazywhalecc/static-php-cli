@@ -143,16 +143,17 @@ class ApplicationContext
             logger()->debug('[INVOKE] ' . (is_array($callback) ? (is_object($callback[0]) ? get_class($callback[0]) : $callback[0]) . '::' . $callback[1] : (is_string($callback) ? $callback : 'Closure')));
         }
 
-        // get if callback has attribute PatchDescription
-        $ref = new \ReflectionFunction(\Closure::fromCallable($callback));
-        $attributes = $ref->getAttributes(PatchDescription::class);
-        foreach ($attributes as $attribute) {
-            $attrInstance = $attribute->newInstance();
-            if (function_exists('logger')) {
+        $result = self::getInvoker()->invoke($callback, $context);
+
+        // a patch callback returning false did not change anything, so it is not logged
+        if ($result !== false && function_exists('logger')) {
+            $ref = new \ReflectionFunction(\Closure::fromCallable($callback));
+            foreach ($ref->getAttributes(PatchDescription::class) as $attribute) {
+                $attrInstance = $attribute->newInstance();
                 logger()->info(ConsoleColor::magenta('[PATCH]') . ConsoleColor::green(" {$attrInstance->description}"));
             }
         }
-        return self::getInvoker()->invoke($callback, $context);
+        return $result;
     }
 
     /**

@@ -14,24 +14,26 @@ class php_src
 {
     #[AfterSourceExtract('php-src')]
     #[PatchDescription('Patch PHP source for libxml2 2.12 compatibility on Alpine Linux')]
-    public function patchPhpLibxml212(): void
+    public function patchPhpLibxml212(): bool
     {
         $ver_id = php::getPHPVersionID(return_null_if_failed: true);
         if ($ver_id) {
             if ($ver_id < 80000) {
                 SourcePatcher::patchFile('spc_fix_alpine_build_php80.patch', SOURCE_PATH . '/php-src');
-                return;
+                return true;
             }
             if ($ver_id < 80100) {
                 SourcePatcher::patchFile('spc_fix_libxml2_12_php80.patch', SOURCE_PATH . '/php-src');
                 SourcePatcher::patchFile('spc_fix_alpine_build_php80.patch', SOURCE_PATH . '/php-src');
-                return;
+                return true;
             }
             if ($ver_id < 80200) {
                 // self::patchFile('spc_fix_libxml2_12_php81.patch', SOURCE_PATH . '/php-src');
                 SourcePatcher::patchFile('spc_fix_alpine_build_php80.patch', SOURCE_PATH . '/php-src');
+                return true;
             }
         }
+        return false;
     }
 
     #[AfterSourceExtract('php-src')]
