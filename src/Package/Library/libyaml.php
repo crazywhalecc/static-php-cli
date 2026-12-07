@@ -23,6 +23,7 @@ class libyaml
     {
         spc_skip_if(SystemTarget::getTargetOS() !== 'Windows', 'This patch is only for Windows builds.');
         // check missing files: cmake\config.h.in and .\YamlConfig.cmake.in
+        spc_skip_if(file_exists($lib->getSourceDir() . '\cmake\config.h.in') && file_exists($lib->getSourceDir() . '\YamlConfig.cmake.in'), 'The cmake helper files already exist.');
         if (!file_exists($lib->getSourceDir() . '\cmake\config.h.in')) {
             FileSystem::createDir($lib->getSourceDir() . '\cmake');
             FileSystem::copy(ROOT_DIR . '/src/globals/extra/libyaml_config.h.in', $lib->getSourceDir() . '\cmake\config.h.in');

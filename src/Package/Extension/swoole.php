@@ -143,7 +143,7 @@ class swoole extends PhpExtensionPackage
 
     #[BeforeStage('php', [php::class, 'makeForUnix'], 'ext-swoole')]
     #[PatchDescription('Include libc++ <locale> before PHP headers to avoid the vsnprintf macro clash in swoole.h')]
-    public function patchBeforeMake5(): void
+    public function patchBeforeMake5(): bool
     {
         // swoole.h includes libc++ <list>/<locale> from inside the PHP header chain. With
         // Zig's libc++ on Linux, __locale_dir/support/linux.h uses std::vsnprintf, which
@@ -152,7 +152,9 @@ class swoole extends PhpExtensionPackage
         $cxxflags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CXXFLAGS') ?: '';
         if (!str_contains($cxxflags, '-include locale')) {
             GlobalEnvManager::putenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CXXFLAGS=' . trim("{$cxxflags} -include locale"));
+            return true;
         }
+        return false;
     }
 
     #[CustomPhpConfigureArg('Darwin')]

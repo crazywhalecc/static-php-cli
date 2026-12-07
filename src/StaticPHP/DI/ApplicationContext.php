@@ -143,10 +143,11 @@ class ApplicationContext
             logger()->debug('[INVOKE] ' . (is_array($callback) ? (is_object($callback[0]) ? get_class($callback[0]) : $callback[0]) . '::' . $callback[1] : (is_string($callback) ? $callback : 'Closure')));
         }
 
-        $result = self::getInvoker()->invoke($callback, $context);
+        $skipped = false;
+        $result = self::getInvoker()->invoke($callback, $context, $skipped);
 
-        // a patch callback returning false did not change anything, so it is not logged
-        if ($result !== false && function_exists('logger')) {
+        // a patch callback that was skipped or returned false did not change anything, so it is not logged
+        if (!$skipped && $result !== false && function_exists('logger')) {
             $ref = new \ReflectionFunction(\Closure::fromCallable($callback));
             foreach ($ref->getAttributes(PatchDescription::class) as $attribute) {
                 $attrInstance = $attribute->newInstance();

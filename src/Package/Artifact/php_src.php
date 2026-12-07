@@ -38,7 +38,7 @@ class php_src
 
     #[AfterSourceExtract('php-src')]
     #[PatchDescription('Patch GD extension for Windows builds')]
-    public function patchGDWin32(): void
+    public function patchGDWin32(): bool
     {
         $ver_id = php::getPHPVersionID(return_null_if_failed: true);
         if ($ver_id) {
@@ -58,18 +58,22 @@ class php_src
             }
             file_put_contents(SOURCE_PATH . '/php-src/ext/gd/config.w32.bak', file_get_contents(SOURCE_PATH . '/php-src/ext/gd/config.w32'));
             file_put_contents(SOURCE_PATH . '/php-src/ext/gd/config.w32', $origin);
+            return true;
         }
+        return false;
     }
 
     #[AfterSourceExtract('php-src')]
     #[PatchDescription('Add LICENSE file to IMAP extension if missing')]
-    public function patchImapLicense(): void
+    public function patchImapLicense(): bool
     {
         $imap_dir = SOURCE_PATH . '/php-src/ext/imap';
         // only bundled imap (PHP < 8.4) needs a license file; newer php-src may keep
         // an ext/imap/tests stub that is not a buildable extension
         if (is_file("{$imap_dir}/config.m4") && !file_exists("{$imap_dir}/LICENSE")) {
             file_put_contents("{$imap_dir}/LICENSE", file_get_contents(ROOT_DIR . '/src/globals/extra/Apache_LICENSE'));
+            return true;
         }
+        return false;
     }
 }

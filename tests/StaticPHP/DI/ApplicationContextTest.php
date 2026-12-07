@@ -313,10 +313,17 @@ class ApplicationContextTest extends TestCase
             {
                 return false;
             }
+
+            #[PatchDescription('patch skipped by spc_skip_if')]
+            public function skippedByHelper(): void
+            {
+                spc_skip_if(true, 'not needed');
+            }
         };
 
         $messages = $this->captureLogMessages(function () use ($patches) {
             $this->assertFalse(ApplicationContext::invoke([$patches, 'skipped']));
+            $this->assertNull(ApplicationContext::invoke([$patches, 'skippedByHelper']));
         });
 
         $this->assertSame([], $messages);
