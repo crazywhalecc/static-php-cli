@@ -152,12 +152,14 @@ During a build, `PKG_CONFIG_PATH` starts with `buildroot/lib/pkgconfig`, and Sta
 
 ## Package Build Executors
 
-Package classes use three common executor implementations:
+Package classes use the following build executors.
 
 | Executor | Platform and build system | Current behavior |
 |---|---|---|
 | `UnixAutoconfExecutor` | Linux/macOS, Autoconf | Adds static/PIC and `buildroot` prefix arguments, runs `configure`, parallel `make`, and optionally `make install` |
 | `UnixCMakeExecutor` | Linux/macOS, CMake | Generates a toolchain file rooted at `buildroot`, pins StaticPHP's compilers and pkg-config, disables shared libraries, then configures, builds, and installs |
+| `UnixCargoExecutor` | Linux/macOS, Cargo | Runs locked release builds with the host's Rust toolchain and resolves CFLAGS for the selected C toolchain. Returns the Cargo release directory |
+| `UnixExtPhpRsExecutor` | Native Linux/macOS, ext-php-rs | Builds shared and static Rust extensions. For static builds, StaticPHP automatically builds a matching PHP CLI and headers for bindgen when needed. |
 | `WindowsCMakeExecutor` | Windows, CMake/MSVC | Uses the x64 Visual Studio generator, the static MSVC runtime, a StaticPHP CMake toolchain file, and `cmake --build --target install` |
 
 The executors initialize package-specific include, library, and environment paths and use the configured build concurrency. Unix Autoconf failures preserve `config.log`, and the Unix CMake executor copies available configure/error/output logs to `SPC_LOGS_DIR`. The Windows CMake executor currently relies on the general shell and output logs instead of collecting those CMake files separately.

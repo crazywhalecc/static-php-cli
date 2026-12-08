@@ -1,0 +1,18 @@
+ext-pqcrypto:
+  type: php-extension
+  artifact:
+    source:
+      type: ghtagtar
+      repo: paragonie/ext-pqcrypto
+      match: /v\d+\.\d+\.\d+$
+    metadata:
+      license-files: [LICENSE]
+      license: ISC
+  php-extension:
+    build-shared: true
+    native-libc: true
+    os:
+      - Linux
+      - Darwin
+    support:
+      Windows: 'no'

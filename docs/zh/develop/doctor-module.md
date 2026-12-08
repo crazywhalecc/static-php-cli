@@ -52,6 +52,7 @@ bin/spc doctor
 | 通用 | 至少加载了一个 Registry；宿主 OS 是 Linux、macOS 或 Windows |
 | Linux | 发行版构建工具基线、CMake 3.22+、`re2c` 1.0.3+，以及 musl 发行版的 Linux headers |
 | macOS | Homebrew 或 MacPorts、必需构建命令、GNU Bison 3+，以及选定的 Homebrew/MacPorts LLVM 变体 |
+| Linux 和 macOS，启用 `--with-rust` | 宿主机的 Rust 工具和 libclang |
 | Windows target | `vswhere`、Visual Studio C++ 工具、Git `patch.exe`、受管理的 MSYS2、`7za.exe` 和初始化后的 MSVC 命令环境 |
 | Unix target | 由 StaticPHP 管理且可以正常执行的 `pkg-config` |
 | Zig toolchain | 已安装 StaticPHP 的 `zig` Tool Package |
