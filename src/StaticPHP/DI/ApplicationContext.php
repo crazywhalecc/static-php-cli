@@ -146,13 +146,20 @@ class ApplicationContext
         // get if callback has attribute PatchDescription
         $ref = new \ReflectionFunction(\Closure::fromCallable($callback));
         $attributes = $ref->getAttributes(PatchDescription::class);
-        foreach ($attributes as $attribute) {
-            $attrInstance = $attribute->newInstance();
-            if (function_exists('logger')) {
-                logger()->info(ConsoleColor::magenta('[PATCH]') . ConsoleColor::green(" {$attrInstance->description}"));
+        $result = self::getInvoker()->invoke($callback, $context);
+
+        // Patch callbacks return false when version or platform conditions skip the patch.
+        // Announce the patch only after invocation so skipped callbacks do not claim work.
+        if ($result !== false) {
+            foreach ($attributes as $attribute) {
+                $attrInstance = $attribute->newInstance();
+                if (function_exists('logger')) {
+                    logger()->info(ConsoleColor::magenta('[PATCH]') . ConsoleColor::green(" {$attrInstance->description}"));
+                }
             }
         }
-        return self::getInvoker()->invoke($callback, $context);
+
+        return $result;
     }
 
     /**
