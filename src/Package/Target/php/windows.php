@@ -276,15 +276,16 @@ trait windows
 
     #[BeforeStage('php', [self::class, 'makeMicroForWindows'])]
     #[PatchDescription('Add /FORCE:MULTIPLE to the micro.sfx link, matching the CLI and CGI targets')]
-    public function patchMicroTarget(TargetPackage $package): void
+    public function patchMicroTarget(TargetPackage $package): bool
     {
         $makefile = "{$package->getSourceDir()}\\Makefile";
         if (str_contains(FileSystem::readFile($makefile), 'LDFLAGS_MICRO=/FORCE:MULTIPLE')) {
-            return;
+            return false;
         }
         // Same reason as the php.exe and php-cgi.exe targets: extension-bundled libs duplicate
         // symbols from php's own objects and the link fails with LNK2005.
         FileSystem::replaceFileStr($makefile, "\r\nLDFLAGS_MICRO=", "\r\nLDFLAGS_MICRO=/FORCE:MULTIPLE /ignore:4006 ");
+        return true;
     }
 
     #[Stage]
@@ -499,7 +500,6 @@ trait windows
 
     #[BeforeStage('php', [self::class, 'buildconfForWindows'])]
     #[PatchDescription('Patch SPC_MICRO_PATCHES defined patches')]
-    #[PatchDescription('Fix PHP 8.1 static build bug on Windows')]
     #[PatchDescription('Fix PHP Visual Studio version detection')]
     public function patchBeforeBuildconfForWindows(TargetPackage $package): void
     {
@@ -535,21 +535,6 @@ HEADER;
             FileSystem::writeFile($wsyslog_h, $shim);
         }
 
-        // php 8.1 bug
-        if ($this->getPHPVersionID() >= 80100 && $this->getPHPVersionID() < 80200) {
-            logger()->info('Patching PHP 8.1 windows Fiber bug');
-            FileSystem::replaceFileStr(
-                "{$package->getSourceDir()}\\win32\\build\\config.w32",
-                "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\\\\Zend\\\\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');",
-                "ADD_FLAG('ASM_OBJS', '$(BUILD_DIR)\\\\Zend\\\\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj $(BUILD_DIR)\\\\Zend\\\\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');"
-            );
-            FileSystem::replaceFileStr(
-                "{$package->getSourceDir()}\\win32\\build\\config.w32",
-                "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\\\\Zend\\\\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');",
-                ''
-            );
-        }
-
         // Fix PHP VS version
         // get vs version
         $vc = WindowsUtil::findVisualStudio();
@@ -580,6 +565,27 @@ HEADER;
                 rename("{$package->getSourceDir()}\\sapi\\micro\\php_micro.c.win32bak", "{$package->getSourceDir()}\\sapi\\micro\\php_micro.c");
             }
         }
+    }
+
+    #[BeforeStage('php', [self::class, 'buildconfForWindows'])]
+    #[PatchDescription('Fix PHP 8.1 static build bug on Windows')]
+    public function patchFiberForPhp81Windows(TargetPackage $package): bool
+    {
+        if ($this->getPHPVersionID() < 80100 || $this->getPHPVersionID() >= 80200) {
+            return false;
+        }
+        logger()->info('Patching PHP 8.1 windows Fiber bug');
+        FileSystem::replaceFileStr(
+            "{$package->getSourceDir()}\\win32\\build\\config.w32",
+            "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\\\\Zend\\\\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');",
+            "ADD_FLAG('ASM_OBJS', '$(BUILD_DIR)\\\\Zend\\\\jump_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj $(BUILD_DIR)\\\\Zend\\\\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');"
+        );
+        FileSystem::replaceFileStr(
+            "{$package->getSourceDir()}\\win32\\build\\config.w32",
+            "ADD_FLAG('LDFLAGS', '$(BUILD_DIR)\\\\Zend\\\\make_' + FIBER_ASM_ARCH + '_ms_pe_masm.obj');",
+            ''
+        );
+        return true;
     }
 
     #[Stage]
