@@ -8,6 +8,11 @@ If you installed spc as a pre-built binary, replace every `spc` in this page wit
 If you installed from source, use `bin/spc` instead.
 :::
 
+::: tip
+Don't need a custom extension set? The project also publishes ready-made binaries for common
+combinations — see [Prebuilt PHP Binaries](./prebuilt-binaries).
+:::
+
 ## Two Approaches
 
 StaticPHP supports two build workflows — pick the one that fits your situation:

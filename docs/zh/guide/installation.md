@@ -28,6 +28,28 @@ spc 无须任何依赖，下载即可运行，支持 Linux、macOS 和 Windows�
 
 > spc 本身是由 StaticPHP 构建的静态 PHP 二进制，幽默地说：我们用 StaticPHP 构建了 StaticPHP 的构建工具。
 
+稳定版按版本号发布且不可变。先从 `LATEST_VERSION.txt` 解析当前稳定版 tag，再下载对应平台的二进制：
+
+```bash
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+
+# Linux x86_64
+curl -#fSL "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-x86_64" -o spc
+# Linux arm64
+curl -#fSL "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-aarch64" -o spc
+# macOS x86_64
+curl -#fSL "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-x86_64" -o spc
+# macOS arm64
+curl -#fSL "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-aarch64" -o spc
+```
+
+```powershell [Windows x64]
+$ver = (Invoke-WebRequest -UseBasicParsing https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt).Content.Trim()
+curl.exe -#fSL "https://dl.static-php.dev/v3/spc-bin/$ver/spc-windows-x64.exe" -o spc.exe
+```
+
+如果您不需要锁定构建内容到特定版本，也可以使用 nightly 构建的 spc，它会使用所有最新的依赖，也会包含最及时的上游补丁：
+
 ::: code-group
 ```shell [Linux x86_64]
 curl -#fSL https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-x86_64 -o spc
@@ -57,7 +79,13 @@ chmod +x spc && ./spc --version
 如果你已经安装了 PHP >= 8.4，可以直接使用随每个版本一同发布的 `spc.phar`。它需要 `mbstring,posix,pcntl,iconv,phar,zlib` 扩展。
 
 ```bash
+# 稳定版
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+curl -#fSL "https://dl.static-php.dev/v3/spc-bin/${ver}/spc.phar" -o spc.phar
+
+# nightly
 curl -#fSL https://dl.static-php.dev/v3/spc-bin/nightly/spc.phar -o spc.phar
+
 chmod +x spc.phar && ./spc.phar --version
 # 也可以显式通过 PHP 运行
 php spc.phar --version

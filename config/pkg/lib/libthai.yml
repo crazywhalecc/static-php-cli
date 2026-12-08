@@ -1,0 +1,19 @@
+libthai:
+  type: library
+  artifact:
+    source:
+      type: ghrel
+      repo: tlwg/libthai
+      match: libthai-.+\.tar\.xz
+      prefer-stable: true
+    metadata:
+      license-files: [COPYING]
+      license: LGPL-2.1-or-later
+  depends:
+    - libdatrie
+  headers:
+    - thai/thailib.h
+  pkg-configs:
+    - libthai
+  static-libs@unix:
+    - libthai.a

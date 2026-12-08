@@ -3,16 +3,16 @@
 [![Chinese readme](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87%20%F0%9F%87%A8%F0%9F%87%B3-moccasin?style=flat-square)](README-zh.md)
 [![English readme](https://img.shields.io/badge/README-English%20%F0%9F%87%AC%F0%9F%87%A7-moccasin?style=flat-square)](README.md)
 [![Releases](https://img.shields.io/packagist/v/crazywhalecc/static-php-cli?include_prereleases&label=Release&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/crazywhalecc/static-php-cli/tests.yml?branch=v3&label=Build%20Test&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/actions/workflows/tests.yml)
+[![Build SPC Binary](https://img.shields.io/github/actions/workflow/status/crazywhalecc/static-php-cli/release-build.yml?branch=v3&label=Build%20SPC%20Binary&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/actions/workflows/release-build.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](https://github.com/crazywhalecc/static-php-cli/blob/v3/LICENSE)
-[![Discord](https://img.shields.io/discord/nrSRbpMJ?label=Discord&logo=discord&style=flat-square)](https://discord.gg/xf6Rd4pEAk)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white&style=flat-square)](https://discord.gg/U8zgX47ER8)
 
 **StaticPHP** is a powerful tool designed for building portable executables including PHP, extensions, and more.
 
 > [!IMPORTANT]
 > **v3** is the current default branch. The project is now called **StaticPHP**, while the repository keeps its `static-php-cli` name.
 > For v2, please check the [v2 branch](https://github.com/crazywhalecc/static-php-cli/tree/main).
-> Stay tuned for the official release.
+> v3.0.0 is the current release line. See [Installation](https://static-php.dev/en/guide/installation.html) for stable and nightly `spc` builds.
 
 ## Features
 
@@ -39,16 +39,39 @@
 
 ### 1. Download spc binary
 
+Stable releases are versioned. Resolve the current stable tag first:
+
 ```bash
-# For Linux x86_64
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+
+# Linux x86_64
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-x86_64"
+# Linux aarch64
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-aarch64"
+# macOS x86_64 (Intel)
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-x86_64"
+# macOS aarch64 (Apple)
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-aarch64"
+```
+
+```powershell
+# Windows x86_64 (Windows 10 build 17063 or later, install Visual Studio 2022 with C++ tools first)
+$ver = (Invoke-WebRequest -UseBasicParsing https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt).Content.Trim()
+curl.exe -fsSL -o spc.exe "https://dl.static-php.dev/v3/spc-bin/$ver/spc-windows-x64.exe"
+```
+
+If you do not need to lock a build to specific dependency versions, you can also use the nightly `spc` build; it resolves the latest dependencies and includes the most recent upstream patches:
+
+```bash
+# Linux x86_64
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-x86_64
-# For Linux aarch64
+# Linux aarch64
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-aarch64
 # macOS x86_64 (Intel)
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-macos-x86_64
 # macOS aarch64 (Apple)
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-macos-aarch64
-# Windows (x86_64, Windows 10 build 17063 or later, install Visual Studio 2022 with C++ tools first)
+# Windows
 curl.exe -fsSL -o spc.exe https://dl.static-php.dev/v3/spc-bin/nightly/spc-windows-x64.exe
 ```
 
@@ -66,7 +89,7 @@ chmod +x ./spc
 First, create a `craft.yml` file and specify which extensions you want to include from [extension list](https://static-php.dev/en/guide/extensions.html) or [command generator](https://static-php.dev/en/guide/cli-generator.html):
 
 ```yml
-# PHP version support: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 (pre-release)
+# PHP version support: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6
 php-version: 8.5
 # Put your extension list here
 extensions: "apcu,bcmath,calendar,ctype,curl,dba,dom,exif,fileinfo,filter,gd,iconv,mbregex,mbstring,mysqli,mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_sqlite,phar,posix,readline,redis,session,simplexml,sockets,sodium,sqlite3,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"

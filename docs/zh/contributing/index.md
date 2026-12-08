@@ -1,6 +1,6 @@
 # 贡献指南
 
-StaticPHP 欢迎修复、Package 定义、平台支持、测试和文档贡献。v3 的部分扩展 API 仍在定型，因此需要区分对内置 `core` Registry 的贡献，以及依赖长期兼容契约的外部 Registry。
+StaticPHP 欢迎修复、Package 定义、平台支持、测试和文档贡献。内置 `core` Registry 是受支持的 Package/扩展能力面；PHP Attribute 和 loader 内部实现不是稳定的第三方 API。需要长期兼容契约的外部 Registry 应单独对待。
 
 ## 开发环境
 
@@ -129,4 +129,4 @@ composer analyse
 
 不要在普通 issue 中公开漏洞利用细节、凭据、签名材料或可复现的漏洞。仓库支持时请使用 GitHub private vulnerability reporting，或通过现有项目渠道联系维护者，安排私下披露。
 
-仓库目前没有专用 `SECURITY.md`；补充正式的支持版本和披露策略仍是项目维护事项。
+正式的受支持版本和漏洞披露策略仍是待完成的维护事项；在它建立之前，请使用 GitHub 私有漏洞报告或通过现有项目渠道联系维护者。

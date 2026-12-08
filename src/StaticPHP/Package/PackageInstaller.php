@@ -741,9 +741,17 @@ class PackageInstaller
         }
 
         // gather install packages
+        // Tool packages requested directly (e.g. upx for --with-upx-pack) are not in the dependency
+        // graph, so they are put first to be installed before the build packages that invoke them.
+        $install_tools = [];
         foreach ($this->install_packages as $package) {
-            $pkgs[] = $package->getName();
+            if ($package instanceof ToolPackage) {
+                $install_tools[] = $package->getName();
+            } else {
+                $pkgs[] = $package->getName();
+            }
         }
+        $pkgs = [...$install_tools, ...$pkgs];
 
         // resolve dependencies string
         $resolved_packages = DependencyResolver::resolve(

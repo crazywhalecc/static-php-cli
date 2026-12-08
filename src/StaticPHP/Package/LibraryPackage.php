@@ -297,10 +297,14 @@ class LibraryPackage extends Package
 
     /**
      * Get static library files for current package and its dependencies.
+     *
+     * @param bool $absolute Use absolute archive paths instead of short -l flags.
+     *                       Short flags are required when a build system would otherwise
+     *                       place the archives inside another static archive.
      */
-    public function getStaticLibFiles(): string
+    public function getStaticLibFiles(bool $absolute = true): string
     {
-        $config = new SPCConfigUtil(['no_php' => true, 'libs_only_deps' => true, 'absolute_libs' => true]);
+        $config = new SPCConfigUtil(['no_php' => true, 'libs_only_deps' => true, 'absolute_libs' => $absolute]);
         $res = $config->configForResolvedBuild([$this->getName()], $this->getInstaller());
         return $res['libs'];
     }

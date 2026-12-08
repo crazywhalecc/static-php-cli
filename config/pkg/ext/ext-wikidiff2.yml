@@ -1,0 +1,17 @@
+ext-wikidiff2:
+  type: php-extension
+  artifact:
+    source:
+      type: pie
+      repo: wikimedia/wikidiff2
+    metadata:
+      license-files: [COPYING]
+      license: GPL-2.0-or-later
+  depends:
+    - libthai
+  lang: cpp
+  php-extension:
+    os:
+      - Linux
+      - Darwin
+    arg-type: enable

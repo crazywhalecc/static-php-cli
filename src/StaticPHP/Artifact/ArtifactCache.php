@@ -155,6 +155,9 @@ class ArtifactCache
         if ($obj === null) {
             throw new SPCInternalException("Invalid download result for locking artifact {$artifact_name}");
         }
+        if (($resolved_url = $download_result->getMeta('resolved_url')) !== null) {
+            $obj['resolved_url'] = $resolved_url;
+        }
         if ($lock_type === 'binary') {
             if ($platform === null) {
                 throw new SPCInternalException("Invalid download result for locking binary artifact {$artifact_name}: platform cannot be null");

@@ -1,6 +1,6 @@
 # Contributing
 
-StaticPHP welcomes fixes, package definitions, platform support, tests, and documentation. v3 is still defining parts of its extension API, so distinguish between a contribution to the built-in `core` Registry and an external Registry that needs a long-term compatibility contract.
+StaticPHP welcomes fixes, package definitions, platform support, tests, and documentation. The built-in `core` Registry is the supported package/extension surface; PHP Attributes and the loader internals are implementation details, not a stable third-party API. External Registries that need a long-term compatibility contract should be treated separately.
 
 ## Development Setup
 
@@ -129,4 +129,4 @@ For a new dependency or bundled patch, include its upstream source, license, and
 
 Do not publish exploit details, credentials, signing material, or a reproducible vulnerability in a normal issue. Use GitHub's private vulnerability reporting for the repository when available, or contact the maintainers through an existing project channel to arrange a private disclosure.
 
-The repository does not currently contain a dedicated `SECURITY.md`; adding a formal supported-version and disclosure policy remains a project maintenance task.
+A formal supported-version and disclosure policy is still a maintenance task; until it exists, use GitHub private vulnerability reporting or contact the maintainers through an existing project channel.

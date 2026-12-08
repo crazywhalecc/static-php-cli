@@ -251,7 +251,7 @@ class SourcePatcher
 
         // Official minimal source backports for the EOL branches, fixing
         // CVE-2026-109618 and CVE-2026-109619. Patched 8.2+ releases
-        // (8.2.35, 8.3.36, 8.4.27, 8.5.12 and later) already contain the
+        // (8.2.35, 8.3.36, 8.4.27, 8.5.12, 8.6.0 and later) already contain the
         // complete fix, so only 7.4, 8.0 and 8.1 use these backports.
         $security_backport = match ($major_ver) {
             '74' => 'php2shell_74.patch',

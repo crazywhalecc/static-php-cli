@@ -3,16 +3,16 @@
 [![Chinese readme](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87%20%F0%9F%87%A8%F0%9F%87%B3-moccasin?style=flat-square)](README-zh.md)
 [![English readme](https://img.shields.io/badge/README-English%20%F0%9F%87%AC%F0%9F%87%A7-moccasin?style=flat-square)](README.md)
 [![Releases](https://img.shields.io/packagist/v/crazywhalecc/static-php-cli?include_prereleases&label=Release&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/crazywhalecc/static-php-cli/tests.yml?branch=v3&label=Build%20Test&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/actions/workflows/tests.yml)
+[![Build SPC Binary](https://img.shields.io/github/actions/workflow/status/crazywhalecc/static-php-cli/release-build.yml?branch=v3&label=Build%20SPC%20Binary&style=flat-square)](https://github.com/crazywhalecc/static-php-cli/actions/workflows/release-build.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](https://github.com/crazywhalecc/static-php-cli/blob/v3/LICENSE)
-[![Discord](https://img.shields.io/discord/nrSRbpMJ?label=Discord&logo=discord&style=flat-square)](https://discord.gg/xf6Rd4pEAk)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white&style=flat-square)](https://discord.gg/U8zgX47ER8)
 
 **StaticPHP** 是一个强大的工具，用于构建可移植的可执行文件，包括 PHP、扩展等。
 
 > [!IMPORTANT]
 > **v3** 是当前默认分支。项目名称现为 **StaticPHP**，仓库名保持 `static-php-cli` 不变。
 > v2 版本请查看 [v2 分支](https://github.com/crazywhalecc/static-php-cli/tree/main)。
-> 敬请关注正式版发布。
+> v3.0.0 是当前发布线。稳定版和 nightly 版 `spc` 的下载方式见 [安装文档](https://static-php.dev/zh/guide/installation.html)。
 
 ## 特性
 
@@ -39,6 +39,29 @@
 
 ### 1. 下载 spc 二进制
 
+稳定版按版本号发布。先解析当前稳定版 tag：
+
+```bash
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+
+# Linux x86_64
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-x86_64"
+# Linux aarch64
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-aarch64"
+# macOS x86_64（Intel）
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-x86_64"
+# macOS aarch64（Apple）
+curl -fsSL -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-macos-aarch64"
+```
+
+```powershell
+# Windows x86_64（需 Windows 10 build 17063 或更高版本，请先安装带 C++ 工具的 Visual Studio 2022）
+$ver = (Invoke-WebRequest -UseBasicParsing https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt).Content.Trim()
+curl.exe -fsSL -o spc.exe "https://dl.static-php.dev/v3/spc-bin/$ver/spc-windows-x64.exe"
+```
+
+如果您不需要锁定构建内容到特定版本，也可以使用 nightly 构建的 spc，它会使用所有最新的依赖，也会包含最及时的上游补丁：
+
 ```bash
 # Linux x86_64
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-x86_64
@@ -48,7 +71,7 @@ curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-aarch64
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-macos-x86_64
 # macOS aarch64（Apple）
 curl -fsSL -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-macos-aarch64
-# Windows（x86_64，需 Windows 10 build 17063 或更高版本，请先安装带 C++ 工具的 Visual Studio 2022）
+# Windows
 curl.exe -fsSL -o spc.exe https://dl.static-php.dev/v3/spc-bin/nightly/spc-windows-x64.exe
 ```
 
@@ -66,7 +89,7 @@ chmod +x ./spc
 首先，创建 `craft.yml` 文件，并从 [扩展列表](https://static-php.dev/en/guide/extensions.html) 或 [命令生成器](https://static-php.dev/en/guide/cli-generator.html) 指定要包含的扩展：
 
 ```yml
-# PHP 版本支持：8.1、8.2、8.3、8.4、8.5、8.6（预发布）
+# PHP 版本支持：8.1、8.2、8.3、8.4、8.5、8.6
 php-version: 8.5
 # 在此填写你的扩展列表
 extensions: "apcu,bcmath,calendar,ctype,curl,dba,dom,exif,fileinfo,filter,gd,iconv,mbregex,mbstring,mysqli,mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_sqlite,phar,posix,readline,redis,session,simplexml,sockets,sodium,sqlite3,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"

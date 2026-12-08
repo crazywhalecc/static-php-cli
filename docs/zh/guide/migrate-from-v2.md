@@ -17,20 +17,24 @@ StaticPHP v3 是一次完整的重写。核心构建流程（`download → build
 
 ## `spc` 二进制下载地址变更
 
-nightly `spc` 自包含二进制文件已迁移到新路径：
+`spc` 自包含二进制文件现位于 v3 路径下。稳定版按版本号发布，`LATEST_VERSION.txt` 指向当前稳定版 tag；nightly 开发版单独提供：
 
 | | 地址 |
 |---|---|
 | **v2** | `https://dl.static-php.dev/static-php-cli/spc-bin/nightly/` |
-| **v3** | `https://dl.static-php.dev/v3/spc-bin/nightly/` |
+| **v3 稳定版** | `https://dl.static-php.dev/v3/spc-bin/<version>/` |
+| **v3 nightly** | `https://dl.static-php.dev/v3/spc-bin/nightly/` |
 
-请更新所有直接下载 `spc` 二进制的 CI 脚本或初始化命令，例如：
+请更新所有直接下载 `spc` 二进制的 CI 脚本或初始化命令。稳定版示例：
 
 ```bash
-# v2
-curl -o spc https://dl.static-php.dev/static-php-cli/spc-bin/nightly/spc-linux-x86_64
+ver=$(curl -fsSL https://dl.static-php.dev/v3/spc-bin/LATEST_VERSION.txt)
+curl -o spc "https://dl.static-php.dev/v3/spc-bin/${ver}/spc-linux-x86_64"
+```
 
-# v3
+nightly 版本仍可从 v3 nightly 路径下载：
+
+```bash
 curl -o spc https://dl.static-php.dev/v3/spc-bin/nightly/spc-linux-x86_64
 ```
 
