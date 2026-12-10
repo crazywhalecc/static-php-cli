@@ -231,6 +231,19 @@ spc craft [path/to/craft.yml]
 
 未指定路径时，使用当前工作目录下的 `craft.yml`。配置格式参见 [craft.yml 配置](../develop/craft-yml)。
 
+### 重新构建内嵌应用的 FrankenPHP
+
+在 Linux 原生构建中，如果仅构建 FrankenPHP SAPI、使用静态 PHP embed 并启用 `enable-zts: true`，请在两个步骤中使用相同的 `craft.yml`：
+
+```bash
+spc craft --prepare-frankenphp-runtime
+spc craft --reuse-frankenphp-runtime
+```
+
+请在全新的 buildroot 中执行准备步骤，并将准备好的库、头文件、源码、工具和下载元数据保留在原路径。复用前，更新 `build-options.with-frankenphp-app` 指定的目录，并保持 `clean-build` 禁用。复用时会验证已准备的运行时，并仅执行 FrankenPHP 构建。原生库目录和头文件目录可以设为只读。并行构建时，请为每次构建分别提供可写的二进制输出、调试信息和日志目录。
+
+如果原生输入发生变化，或者运行时文件缺失或被修改，请重新准备匹配的运行时。首次复用时，Go 会初始化一个按已验证的运行时和 cgo 参数隔离的缓存。将 `GOCACHE` 设置为持久化的可写目录，可以跨构建阶段保留缓存。
+
 ## doctor
 
 检查当前环境是否满足编译要求。

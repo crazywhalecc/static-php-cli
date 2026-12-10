@@ -33,84 +33,21 @@ trait frankenphp
             throw new SPCInternalException('go-xcaddy is not initialized properly. GOROOT is not set.');
         }
 
-        // process --with-frankenphp-app option
-        InteractiveTerm::setMessage('Building frankenphp: ' . ConsoleColor::yellow('processing --with-frankenphp-app option'));
-        $package->runStage([$this, 'processFrankenphpApp']);
-
-        // modules
-        $no_brotli = $installer->isPackageResolved('brotli') ? '' : ',nobrotli';
-        $no_watcher = $installer->isPackageResolved('watcher') ? '' : ',nowatcher';
-        $xcaddy_modules = getenv('SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES'); // from env.ini
-        $source_dir = $package->getSourceDir();
-
-        $xcaddy_modules = preg_replace('#--with github.com/dunglas/frankenphp\S*#', '', $xcaddy_modules);
-        $xcaddy_modules = "--with github.com/dunglas/frankenphp={$source_dir} " .
-            "--with github.com/dunglas/frankenphp/caddy={$source_dir}/caddy {$xcaddy_modules}";
-
-        // disable caddy-cbrotli if brotli is not built
-        if (!$installer->isPackageResolved('brotli') && str_contains($xcaddy_modules, '--with github.com/dunglas/caddy-cbrotli')) {
-            logger()->warning('caddy-cbrotli module is enabled, but brotli library is not built. Disabling caddy-cbrotli.');
-            $xcaddy_modules = str_replace('--with github.com/dunglas/caddy-cbrotli', '', $xcaddy_modules);
+        $runtimeKey = $builder->getArgument('frankenphp-runtime-key');
+        if ($runtimeKey === null) {
+            $this->buildFrankenPhpInWorkspace($package, $installer, $toolchain, $builder, $package->getSourceDir(), BUILD_LIB_PATH);
+            return;
         }
 
-        $frankenphp_version = $this->getFrankenPHPVersion($package);
-        $libphp_version = php::getPHPVersion();
-        $dynamic_exports = '';
-        if (getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') === 'shared') {
-            $libphp_version = preg_replace('/\.\d+$/', '', $libphp_version);
-        } elseif ($dynamicSymbolsArgument = LinuxUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a')) {
-            $dynamic_exports = ' ' . $dynamicSymbolsArgument;
+        $workspace = sys_get_temp_dir() . '/spc-frankenphp-' . bin2hex(random_bytes(16));
+        FileSystem::createDir($workspace);
+        try {
+            $source = $workspace . '/source';
+            f_passthru('cp -R ' . escapeshellarg($package->getSourceDir()) . ' ' . escapeshellarg($source));
+            $this->buildFrankenPhpInWorkspace($package, $installer, $toolchain, $builder, $source, $workspace, $runtimeKey);
+        } finally {
+            FileSystem::removeDir($workspace);
         }
-
-        // full-static build flags
-        if ($toolchain->isStatic()) {
-            $extLdFlags = "-extldflags '-static-pie -Wl,-z,stack-size=0x80000{$dynamic_exports} {$package->getLibExtraLdFlags()}'";
-            $muslTags = 'static_build,';
-            $staticFlags = '-static-pie';
-        } else {
-            $extLdFlags = "-extldflags '-pie{$dynamic_exports} {$package->getLibExtraLdFlags()}'";
-            $muslTags = '';
-            $staticFlags = '';
-        }
-
-        [$extra_build_flags, $extra_ldflags, $extra_tags] = $this->getExtraGoFlags();
-
-        $config = new SPCConfigUtil()->configForResolvedBuild([$package->getName()], $installer);
-        $cflags = "{$package->getLibExtraCFlags()} {$config['cflags']} " . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS') . " -DFRANKENPHP_VERSION={$frankenphp_version}";
-        $libs = $config['libs'];
-
-        // Go's gcc driver doesn't automatically link against -lgcov or -lrt. Ugly, but necessary fix.
-        if ((str_contains((string) getenv('SPC_DEFAULT_CFLAGS'), '-fprofile') ||
-                str_contains((string) getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS'), '-fprofile')) &&
-            $toolchain instanceof GccNativeToolchain) {
-            $cflags .= ' -Wno-error=missing-profile';
-            $libs .= ' -lgcov';
-        }
-
-        $env = [
-            'CGO_ENABLED' => '1',
-            'CGO_CFLAGS' => clean_spaces($cflags),
-            'CGO_LDFLAGS' => "{$package->getLibExtraLdFlags()} {$staticFlags} {$config['ldflags']} {$libs}",
-            'XCADDY_GO_BUILD_FLAGS' => '-buildmode=pie ' .
-                '-ldflags \"-linkmode=external ' . $extLdFlags . ' ' .
-                '-X \'github.com/caddyserver/caddy/v2/modules/caddyhttp.ServerHeader=FrankenPHP Caddy\' ' .
-                '-X \'github.com/caddyserver/caddy/v2.CustomBinaryName=frankenphp\' ' .
-                '-X \'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP ' .
-                "v{$frankenphp_version} PHP {$libphp_version} Caddy' {$extra_ldflags}\\\" " .
-                "-tags={$muslTags}nobadger,nomysql,nopgx,deprecated_topic,deprecated_claim{$no_brotli}{$no_watcher}{$extra_tags} " .
-                $extra_build_flags,
-            'LD_LIBRARY_PATH' => BUILD_LIB_PATH,
-        ];
-        InteractiveTerm::setMessage('Building frankenphp: ' . ConsoleColor::yellow('building with xcaddy'));
-        shell()->cd(BUILD_LIB_PATH)
-            ->setEnv($env)
-            // cgo caches the evaluated include list (e.g. FRANKENPHP_VERSION); clear it so
-            // headers regenerated by this build are actually picked up on rebuilds
-            ->exec('go clean -cache')
-            ->exec("xcaddy build --output frankenphp {$xcaddy_modules}");
-
-        $builder->deployBinary(BUILD_LIB_PATH . '/frankenphp', BUILD_BIN_PATH . '/frankenphp');
-        $package->setOutput('Binary path for FrankenPHP SAPI', BUILD_BIN_PATH . '/frankenphp');
     }
 
     #[Stage]
@@ -152,9 +89,9 @@ trait frankenphp
      * Creates app.tar and app.checksum in source/frankenphp directory
      */
     #[Stage]
-    public function processFrankenphpApp(TargetPackage $package): void
+    public function processFrankenphpApp(TargetPackage $package, ?string $frankenphpSourceDir = null): void
     {
-        $frankenphpSourceDir = $package->getSourceDir();
+        $frankenphpSourceDir ??= $package->getSourceDir();
 
         $frankenphpAppPath = $package->getBuildOption('with-frankenphp-app');
 
@@ -407,6 +344,99 @@ trait frankenphp
         }
 
         throw new SPCInternalException('Could not find FrankenPHP version in caddy/go.mod');
+    }
+
+    private function buildFrankenPhpInWorkspace(
+        TargetPackage $package,
+        PackageInstaller $installer,
+        ToolchainInterface $toolchain,
+        PackageBuilder $builder,
+        string $source_dir,
+        string $build_dir,
+        ?string $runtimeKey = null,
+    ): void {
+        // process --with-frankenphp-app option
+        InteractiveTerm::setMessage('Building frankenphp: ' . ConsoleColor::yellow('processing --with-frankenphp-app option'));
+        $package->runStage([$this, 'processFrankenphpApp'], ['frankenphpSourceDir' => $source_dir]);
+
+        // modules
+        $no_brotli = $installer->isPackageResolved('brotli') ? '' : ',nobrotli';
+        $no_watcher = $installer->isPackageResolved('watcher') ? '' : ',nowatcher';
+        $xcaddy_modules = getenv('SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES'); // from env.ini
+        $xcaddy_modules = preg_replace('#--with github.com/dunglas/frankenphp\S*#', '', $xcaddy_modules);
+        $xcaddy_modules = "--with github.com/dunglas/frankenphp={$source_dir} " .
+            "--with github.com/dunglas/frankenphp/caddy={$source_dir}/caddy {$xcaddy_modules}";
+
+        // disable caddy-cbrotli if brotli is not built
+        if (!$installer->isPackageResolved('brotli') && str_contains($xcaddy_modules, '--with github.com/dunglas/caddy-cbrotli')) {
+            logger()->warning('caddy-cbrotli module is enabled, but brotli library is not built. Disabling caddy-cbrotli.');
+            $xcaddy_modules = str_replace('--with github.com/dunglas/caddy-cbrotli', '', $xcaddy_modules);
+        }
+
+        $frankenphp_version = $this->getFrankenPHPVersion($package);
+        $libphp_version = php::getPHPVersion();
+        $dynamic_exports = '';
+        if (getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') === 'shared') {
+            $libphp_version = preg_replace('/\.\d+$/', '', $libphp_version);
+        } elseif ($dynamicSymbolsArgument = LinuxUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a')) {
+            $dynamic_exports = ' ' . $dynamicSymbolsArgument;
+        }
+
+        // full-static build flags
+        if ($toolchain->isStatic()) {
+            $extLdFlags = "-extldflags '-static-pie -Wl,-z,stack-size=0x80000{$dynamic_exports} {$package->getLibExtraLdFlags()}'";
+            $muslTags = 'static_build,';
+            $staticFlags = '-static-pie';
+        } else {
+            $extLdFlags = "-extldflags '-pie{$dynamic_exports} {$package->getLibExtraLdFlags()}'";
+            $muslTags = '';
+            $staticFlags = '';
+        }
+
+        [$extra_build_flags, $extra_ldflags, $extra_tags] = $this->getExtraGoFlags();
+
+        $config = new SPCConfigUtil()->configForResolvedBuild([$package->getName()], $installer);
+        $cflags = "{$package->getLibExtraCFlags()} {$config['cflags']} " . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS') . " -DFRANKENPHP_VERSION={$frankenphp_version}";
+        $libs = $config['libs'];
+
+        // Go's gcc driver doesn't automatically link against -lgcov or -lrt. Ugly, but necessary fix.
+        if ((str_contains((string) getenv('SPC_DEFAULT_CFLAGS'), '-fprofile') ||
+                str_contains((string) getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS'), '-fprofile')) &&
+            $toolchain instanceof GccNativeToolchain) {
+            $cflags .= ' -Wno-error=missing-profile';
+            $libs .= ' -lgcov';
+        }
+
+        $env = [
+            'CGO_ENABLED' => '1',
+            'CGO_CFLAGS' => clean_spaces($cflags),
+            'CGO_LDFLAGS' => "{$package->getLibExtraLdFlags()} {$staticFlags} {$config['ldflags']} {$libs}",
+            'XCADDY_GO_BUILD_FLAGS' => '-buildmode=pie ' .
+                '-ldflags \"-linkmode=external ' . $extLdFlags . ' ' .
+                '-X \'github.com/caddyserver/caddy/v2/modules/caddyhttp.ServerHeader=FrankenPHP Caddy\' ' .
+                '-X \'github.com/caddyserver/caddy/v2.CustomBinaryName=frankenphp\' ' .
+                '-X \'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP ' .
+                "v{$frankenphp_version} PHP {$libphp_version} Caddy' {$extra_ldflags}\\\" " .
+                "-tags={$muslTags}nobadger,nomysql,nopgx,deprecated_topic,deprecated_claim{$no_brotli}{$no_watcher}{$extra_tags} " .
+                $extra_build_flags,
+            'LD_LIBRARY_PATH' => BUILD_LIB_PATH,
+        ];
+        InteractiveTerm::setMessage('Building frankenphp: ' . ConsoleColor::yellow('building with xcaddy'));
+        if ($runtimeKey !== null) {
+            $cache = getenv('GOCACHE') ?: WORKING_DIR . '/.spc-frankenphp-go-cache';
+            $env['GOCACHE'] = $cache . '/spc-native-' . hash('sha256', $runtimeKey . "\0" . $env['CGO_CFLAGS'] . "\0" . $env['CGO_LDFLAGS']);
+            $env['XCADDY_GO_BUILD_FLAGS'] .= ' -trimpath';
+        }
+
+        $shell = shell()->cd($build_dir)->setEnv($env);
+        if ($runtimeKey === null) {
+            // A fresh PHP build can change headers outside Go's cache key.
+            $shell->exec('go clean -cache');
+        }
+        $shell->exec("xcaddy build --output frankenphp {$xcaddy_modules}");
+
+        $builder->deployBinary($build_dir . '/frankenphp', BUILD_BIN_PATH . '/frankenphp');
+        $package->setOutput('Binary path for FrankenPHP SAPI', BUILD_BIN_PATH . '/frankenphp');
     }
 
     /**
