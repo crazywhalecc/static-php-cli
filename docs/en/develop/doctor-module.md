@@ -26,7 +26,7 @@ The fix policy is selected with `--auto-fix` (`-y`):
 
 Doctor exits successfully only when every applicable check either passes, is skipped, or reports a fix that the current implementation considers successful. It stops at the first unresolved failure.
 
-The `craft` command also runs Doctor by default. It uses the automatic-fix policy without prompting; set `craft-options.doctor: false` in `craft.yml` to disable that step.
+The `craft` command also runs Doctor by default. It uses the automatic-fix policy without prompting; set `craft-options.doctor: false` in `craft.yml` to disable that step. Set `craft-options.with-rust: true` to include the optional Rust toolchain and libclang checks.
 
 ## Execution Model
 

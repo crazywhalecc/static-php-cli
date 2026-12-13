@@ -22,7 +22,8 @@ class RustCheck
     public static function isRequested(): bool
     {
         $input = ApplicationContext::getContainer()->get(InputInterface::class);
-        return $input instanceof InputInterface && $input->hasOption('with-rust') && (bool) $input->getOption('with-rust');
+        return (getenv('SPC_DOCTOR_WITH_RUST') === '1')
+            || ($input instanceof InputInterface && $input->hasOption('with-rust') && (bool) $input->getOption('with-rust'));
     }
 
     #[CheckItem('if the host Rust toolchain is installed', limit_os: 'Linux')]
