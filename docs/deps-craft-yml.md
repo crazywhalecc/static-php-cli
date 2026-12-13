@@ -82,6 +82,8 @@ download-options:
 craft-options:
   doctor: true
   download: true
+
+doctor-options:
   # Include optional Rust toolchain checks and installation during the Doctor step (default: false)
   with-rust: false
 

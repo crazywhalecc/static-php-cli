@@ -24,7 +24,7 @@ bin/spc doctor
 
 只有每个适用检查都通过、被跳过，或者返回了当前实现认为成功的修复时，Doctor 才会成功退出。它会在第一个未解决的失败处停止。
 
-`craft` 命令默认也会运行 Doctor，并使用不询问的自动修复策略；可以在 `craft.yml` 中设置 `craft-options.doctor: false` 禁用该步骤。设置 `craft-options.with-rust: true` 可启用可选的 Rust 工具链和 libclang 检查。
+`craft` 命令默认也会运行 Doctor，并使用不询问的自动修复策略；可以在 `craft.yml` 中设置 `craft-options.doctor: false` 禁用该步骤。设置 `doctor-options.with-rust: true` 可启用可选的 Rust 工具链和 libclang 检查。
 
 ## 执行模型
 
