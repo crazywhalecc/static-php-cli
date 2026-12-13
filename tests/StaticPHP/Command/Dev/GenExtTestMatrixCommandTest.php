@@ -253,6 +253,44 @@ class GenExtTestMatrixCommandTest extends TestCase
         }
     }
 
+    /**
+     * Host-libc-only extensions must be isolated in their own entry.
+     */
+    public function testHostLibcExtensionIsIsolated(): void
+    {
+        $matrix = $this->runMatrix(['--os' => 'Linux']);
+
+        $entries = $this->findEntriesContaining($matrix, 'pqcrypto');
+        $this->assertCount(1, $entries, 'Expected exactly one entry containing pqcrypto');
+        $this->assertSame('pqcrypto', $entries[0]['extension'], 'pqcrypto entry must contain only pqcrypto');
+    }
+
+    /**
+     * Linux entries for host-libc-only extensions must build against the host libc,
+     * not the default static musl target.
+     */
+    public function testHostLibcExtensionUsesNativeLibcTargetOnLinux(): void
+    {
+        $matrix = $this->runMatrix(['--os' => 'Linux']);
+
+        $entries = $this->findEntriesContaining($matrix, 'pqcrypto');
+        $this->assertCount(1, $entries);
+        $this->assertStringStartsWith('SPC_TARGET=native-native ./bin/spc build ', $entries[0]['build-args']);
+    }
+
+    /**
+     * macOS is already native, so host-libc-only extensions must not override the target.
+     */
+    public function testHostLibcExtensionKeepsDefaultTargetOnMacos(): void
+    {
+        $matrix = $this->runMatrix(['--os' => 'Darwin']);
+
+        $entries = $this->findEntriesContaining($matrix, 'pqcrypto');
+        $this->assertCount(1, $entries);
+        $this->assertStringStartsWith('./bin/spc build ', $entries[0]['build-args']);
+        $this->assertStringNotContainsString('SPC_TARGET=', $entries[0]['build-args']);
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // Helpers
     // ──────────────────────────────────────────────────────────────────────────
@@ -298,6 +336,7 @@ class GenExtTestMatrixCommandTest extends TestCase
      *  - ext-curl            simple orphan, depended on by swoole but must NOT be pulled into swoole entry
      *  - ext-redis           simple orphan
      *  - ext-simdjson        simple orphan used for combined filter tests
+     *  - ext-pqcrypto        host-libc-only extension (isolated, native target on Linux)
      *  - ext-xml             depends on lib 'libxml2'
      *  - ext-dom             depends on ext-xml (DFS chain)
      *  - ext-imagick         depends on imagemagick -> libheif -> libde265
@@ -323,6 +362,9 @@ class GenExtTestMatrixCommandTest extends TestCase
             'ext-curl' => $ext(),
             'ext-redis' => $ext(),
             'ext-simdjson' => $ext(),
+
+            // Host-libc-only extension: isolated and built with the native libc on Linux
+            'ext-pqcrypto' => $ext(['arg-type' => 'standard', 'native-libc' => true]),
 
             // DFS chain: dom depends on xml; xml depends on lib 'libxml2'
             'ext-xml' => $ext(['arg-type' => 'standard'], ['depends' => ['libxml2']]),

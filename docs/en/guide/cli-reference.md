@@ -236,13 +236,14 @@ If no path is given, `craft.yml` in the current working directory is used. See [
 Diagnose whether the current environment can compile PHP normally.
 
 ```bash
-spc doctor [--auto-fix[=never]]
+spc doctor [--auto-fix[=never]] [--with-rust]
 ```
 
 | Option             | Description                                                        |
 |--------------------|--------------------------------------------------------------------|
 | `--auto-fix`       | Automatically fix detected issues using the system package manager |
 | `--auto-fix=never` | Report issues but never attempt automatic fixes                    |
+| `--with-rust`     | Check and install Rust tools                                       |
 
 ## dev:shell
 

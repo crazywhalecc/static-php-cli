@@ -50,6 +50,7 @@ class CraftCommand extends BaseCommand
 
         // run doctor
         if ($craft['craft-options']['doctor']) {
+            f_putenv('SPC_DOCTOR_WITH_RUST=' . (int) $craft['doctor-options']['with-rust']);
             $doctor = new Doctor($this->output, FIX_POLICY_AUTOFIX);
             if ($doctor->checkAll()) {
                 Doctor::markPassed();
@@ -125,6 +126,9 @@ class CraftCommand extends BaseCommand
      *     build-options: array<string, mixed>,
      *     download-options: array<string, mixed>,
      *     extra-env: array<string, string>,
+     *     doctor-options: array{
+     *         with-rust: bool
+     *     },
      *     craft-options: array{
      *         doctor: bool,
      *         download: bool,
@@ -247,6 +251,7 @@ class CraftCommand extends BaseCommand
         // craft-options
         $craft['craft-options']['doctor'] ??= true;
         $craft['craft-options']['download'] ??= true;
+        $craft['doctor-options']['with-rust'] ??= false;
 
         return $craft;
     }

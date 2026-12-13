@@ -108,6 +108,8 @@ ext-{ext-name}:          # 包名必须以 ext- 前缀开头
     build-shared: true     # 可选，是否允许构建为共享扩展（.so），默认 true
     build-static: true     # 可选，是否允许内联静态构建（编译进 PHP），默认 true
     build-with-php: true   # 可选，true 表示该扩展通过 PHP 源码树一同编译（内置扩展使用）
+    native-libc: true      # 可选，true 表示构建会链接宿主机对象文件（如通过 ext-php-rs 的 Rust），
+                           # 因此目标 libc 必须与构建宿主机一致；默认 false
 
     # display-name 影响 smoke test 中 php --ri 的参数及许可证导出显示名称
     # 不填时默认使用扩展名（ext- 后缀部分）；填空字符串则跳过 --ri 检查
@@ -208,7 +210,7 @@ openssl:
 
   # 包安装完成后注入到全局 PATH 的目录列表，支持路径占位符（见下方说明）
   path:
-    - '{pkg_root_path}/rust/bin'
+    - '{pkg_root_path}/my-tool/bin'
 
   # 包安装完成后设置的环境变量（覆盖已有值），支持路径占位符
   env:

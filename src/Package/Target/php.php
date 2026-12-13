@@ -423,7 +423,7 @@ class php extends TargetPackage
             if ($ext->getArtifact() === null) {
                 continue;
             }
-            $source_root = $ext->getSourceRoot();
+            $source_root = $ext->getInTreeSourceRoot();
             if (!is_dir($source_root)) {
                 continue;
             }
