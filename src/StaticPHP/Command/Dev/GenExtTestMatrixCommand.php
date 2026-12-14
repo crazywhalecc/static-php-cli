@@ -276,7 +276,15 @@ class GenExtTestMatrixCommand extends BaseCommand
             $covered = [];
             $groups = [];
             $orphans = [];
-            $standalone_set = array_fill_keys(self::STANDALONE, true);
+            // Extensions that link host objects (php-extension.native-libc) cannot target a libc
+            // different from the runner's, so they always get their own entry.
+            $host_libc_set = [];
+            foreach ($os_regular as $pkg_name => $config) {
+                if ($config['php-extension']['native-libc'] ?? false) {
+                    $host_libc_set[$this->displayName($pkg_name)] = true;
+                }
+            }
+            $standalone_set = array_fill_keys(array_merge(self::STANDALONE, array_keys($host_libc_set)), true);
             $standalone_isolated = self::STANDALONE_ISOLATED;
 
             foreach (array_merge($roots, $non_roots) as $ext) {
@@ -325,13 +333,19 @@ class GenExtTestMatrixCommand extends BaseCommand
 
             sort($groups);
             foreach ($groups as $group) {
+                $build_args = './bin/spc build "' . $group . '" ' . $this->buildTargetsWithExtraFlags($build_targets, $group);
+                if ($os === 'linux' && $this->requiresHostLibc($group, $host_libc_set)) {
+                    // The default Linux target is static musl, but host objects (Rust/ext-php-rs)
+                    // cannot link into a libc different from the one they were compiled against.
+                    $build_args = 'SPC_TARGET=native-native ' . $build_args;
+                }
                 $entries[] = [
                     'runner' => $os_info['runner'],
                     'os' => $os,
                     'arch' => $os_info['arch'],
                     'sapi' => $sapi,
                     'extension' => $group,
-                    'build-args' => './bin/spc build "' . $group . '" ' . $this->buildTargetsWithExtraFlags($build_targets, $group),
+                    'build-args' => $build_args,
                 ];
             }
         }
@@ -461,6 +475,22 @@ class GenExtTestMatrixCommand extends BaseCommand
             }
         }
         return implode(' ', $flags);
+    }
+
+    /**
+     * Whether a comma-separated extension group contains an extension that must be built
+     * against the host libc.
+     *
+     * @param array<string, true> $host_libc_set display names keyed for lookup
+     */
+    private function requiresHostLibc(string $group, array $host_libc_set): bool
+    {
+        foreach (explode(',', $group) as $name) {
+            if (isset($host_libc_set[$name])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function buildTargetsWithExtraFlags(string $build_targets, string $group): string

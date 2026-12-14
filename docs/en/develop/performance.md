@@ -9,7 +9,7 @@ One caveat up front: no build configuration is fastest for every workload. Resul
 A default StaticPHP build is already an optimized build. Without passing any extra flags you get:
 
 - **`-O3` optimization** for PHP and all dependency libraries, favoring runtime speed over compile time and code size.
-- **Dead code elimination**: `-ffunction-sections -fdata-sections` combined with `--gc-sections` (Linux) or `-Wl,-dead_strip` (macOS) removes unused functions and data, keeping binaries smaller.
+- **Dead code elimination**: `-ffunction-sections -fdata-sections` combined with `--gc-sections` on Linux removes unused functions and data, keeping binaries smaller. macOS does not enable dead stripping by default: symbols that appear unused to the static linker may still be referenced by dynamically loaded shared extensions, so retaining them preserves extension compatibility.
 - **Cheaper ELF symbol handling** on Linux: `-fno-semantic-interposition` and `-fno-plt` let the compiler avoid indirection that only matters for interposable shared libraries.
 - **Link hardening** on Linux: `relro`, `-z now`, `noexecstack`, `--as-needed`.
 - **Link-time code generation on Windows**: StaticPHP rewrites the final CLI/CGI/micro/embed link rules to include `/LTCG`.

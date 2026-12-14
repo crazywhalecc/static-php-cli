@@ -9,7 +9,7 @@
 默认的 StaticPHP 构建就是优化过的构建。不传任何额外参数，你就能得到：
 
 - **`-O3` 优化**：PHP 和所有依赖库都偏向运行速度而非编译时间和代码体积。
-- **无用代码消除**：`-ffunction-sections -fdata-sections` 配合 `--gc-sections`（Linux）或 `-Wl,-dead_strip`（macOS），移除未使用的函数和数据，保持二进制精简。
+- **无用代码消除**：在 Linux 上，`-ffunction-sections -fdata-sections` 配合 `--gc-sections` 可移除未使用的函数和数据，让二进制更精简。macOS 默认不启用 dead stripping：静态链接器认为未使用的符号仍可能被动态加载的共享扩展引用，因此保留这些符号有助于确保扩展兼容性。
 - **更低成本的 ELF 符号处理**（Linux）：`-fno-semantic-interposition` 和 `-fno-plt` 避免只在可插入（interposable）共享库场景下才需要的间接调用。
 - **链接加固**（Linux）：`relro`、`-z now`、`noexecstack`、`--as-needed`。
 - **Windows 链接时代码生成**：StaticPHP 改写最终 CLI/CGI/micro/embed 的链接规则并加入 `/LTCG`。

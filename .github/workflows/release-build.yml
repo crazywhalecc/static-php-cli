@@ -152,6 +152,18 @@ jobs:
           destination_dir: v3/spc-bin/nightly/
           endpoint: ${{ secrets.AWS_ENDPOINT }}
 
+      - name: "Generate checksum sidecars"
+        if: ${{ github.repository == 'crazywhalecc/static-php-cli' && startsWith(github.ref, 'refs/tags/') }}
+        working-directory: dist
+        run: |
+          for file in *; do
+            case "$file" in
+              *.sha256|*.tar.gz|*.phar) continue ;;
+            esac
+            shasum -a 256 "$file" > "$file.sha256"
+            cat "$file.sha256"
+          done
+
       # There is intentionally no mutable `latest/` mirror: a stable consumer should
       # resolve the current tag from v3/spc-bin/LATEST_VERSION.txt and then download
       # from the immutable versioned directory below.

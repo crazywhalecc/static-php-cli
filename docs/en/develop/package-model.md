@@ -111,6 +111,8 @@ ext-{ext-name}:          # Package name must start with ext- prefix
     build-static: true      # Optional, whether inline static building (compiled into PHP) is allowed, default true
     build-with-php: true    # Optional, true means the extension is built together via the PHP source tree
                             # (used for built-in extensions)
+    native-libc: true       # Optional, true means the build links host objects (e.g. Rust via
+                            # ext-php-rs), so the target libc must match the build host; default false
 
     # display-name affects the php --ri argument in smoke tests and the license export display name
     # If not set, defaults to the extension name (the part after ext-); if set to empty string, skips --ri check
@@ -215,7 +217,7 @@ Allowed fields for `library`:
   # List of directories injected into the global PATH after the package is installed.
   # Path placeholders are supported (see below for details).
   path:
-    - '{pkg_root_path}/rust/bin'
+    - '{pkg_root_path}/my-tool/bin'
 
   # Environment variables set after the package is installed (overwrites existing values).
   # Path placeholders are supported.

@@ -88,7 +88,7 @@ trait unix
     }
 
     #[Stage]
-    public function configureForUnix(TargetPackage $package, PackageInstaller $installer): void
+    public function configureForUnix(TargetPackage $package, PackageInstaller $installer, bool $bootstrap_cli = false): void
     {
         InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('./configure'));
         $cmd = getenv('SPC_CMD_PREFIX_PHP_CONFIGURE');
@@ -150,7 +150,7 @@ trait unix
         $args[] = getenv('SPC_EXTRA_PHP_VARS') ?: null;
         $args = implode(' ', array_filter($args));
 
-        $static_extension_str = $this->makeStaticExtensionString($installer);
+        $static_extension_str = $bootstrap_cli ? '--enable-cli' : $this->makeStaticExtensionString($installer);
 
         $configure_str = "{$cmd} {$args} {$static_extension_str}";
         if ($version_id >= 80600) {
@@ -247,14 +247,17 @@ trait unix
     }
 
     #[Stage]
-    public function makeForUnix(TargetPackage $package, PackageInstaller $installer): void
+    public function makeForUnix(TargetPackage $package, PackageInstaller $installer, bool $bootstrap_cli = false): void
     {
         logger()->info('cleaning up php-src build files');
         shell()->cd($package->getSourceDir())->exec('make clean');
         $this->cleanLinkedExtensionBuildState($package->getSourceDir());
 
-        if ($installer->isPackageResolved('php-cli')) {
-            $package->runStage([self::class, 'makeCliForUnix']);
+        if ($bootstrap_cli || $installer->isPackageResolved('php-cli')) {
+            $package->runStage([self::class, 'makeCliForUnix'], ['deploy' => !$bootstrap_cli]);
+        }
+        if ($bootstrap_cli) {
+            return;
         }
         if ($installer->isPackageResolved('php-cgi')) {
             $package->runStage([self::class, 'makeCgiForUnix']);
@@ -271,7 +274,7 @@ trait unix
     }
 
     #[Stage]
-    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $deploy = true): void
     {
         InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make cli'));
         $concurrency = $builder->concurrency;
@@ -281,8 +284,10 @@ trait unix
             ->setEnv($vars)
             ->exec("make -j{$concurrency} {$makeArgs} cli");
 
-        $builder->deployBinary("{$package->getSourceDir()}/sapi/cli/php", BUILD_BIN_PATH . '/php');
-        $package->setOutput('Binary path for cli SAPI', BUILD_BIN_PATH . '/php');
+        if ($deploy) {
+            $builder->deployBinary("{$package->getSourceDir()}/sapi/cli/php", BUILD_BIN_PATH . '/php');
+            $package->setOutput('Binary path for cli SAPI', BUILD_BIN_PATH . '/php');
+        }
     }
 
     #[Stage]
