@@ -231,18 +231,11 @@ spc craft [path/to/craft.yml]
 
 未指定路径时，使用当前工作目录下的 `craft.yml`。配置格式参见 [craft.yml 配置](../develop/craft-yml)。
 
-### 重新构建内嵌应用的 FrankenPHP
+### 复用构建产物
 
-在 Linux 原生构建中，如果仅构建 FrankenPHP SAPI、使用静态 PHP embed 并启用 `enable-zts: true`，请在两个步骤中使用相同的 `craft.yml`：
+使用相同的配置再次运行 `spc craft` 即可复用已编译的 PHP SAPI 和扩展。StaticPHP 仍会解析依赖并执行常规检查。它会将构建选项、扩展选择、软件包元数据以及二进制文件、库、头文件和模块目录的内容与上次成功构建时的记录进行比较。
 
-```bash
-spc craft --prepare-frankenphp-runtime
-spc craft --reuse-frankenphp-runtime
-```
-
-请在全新的 buildroot 中执行准备步骤，并将准备好的库、头文件、源码、工具和下载元数据保留在原路径。复用前，更新 `build-options.with-frankenphp-app` 指定的目录，并保持 `clean-build` 禁用。复用时会验证已准备的运行时，并仅执行 FrankenPHP 构建。原生库目录和头文件目录可以设为只读。并行构建时，请为每次构建分别提供可写的二进制输出、调试信息和日志目录。
-
-如果原生输入发生变化，或者运行时文件缺失或被修改，请重新准备匹配的运行时。首次复用时，Go 会初始化一个按已验证的运行时和 cgo 参数隔离的缓存。将 `GOCACHE` 设置为持久化的可写目录，可以跨构建阶段保留缓存。
+FrankenPHP 使用独立的构建记录。仅修改 `build-options.with-frankenphp-app` 或该目录中的文件时，只会重新构建 FrankenPHP，并复用 PHP 嵌入库。若要强制重新构建（例如手动修改了解压后的源码），请设置 `clean-build: true`。
 
 ## doctor
 

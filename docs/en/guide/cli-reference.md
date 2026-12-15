@@ -231,18 +231,11 @@ spc craft [path/to/craft.yml]
 
 If no path is given, `craft.yml` in the current working directory is used. See [craft.yml configuration](../develop/craft-yml) for the file format.
 
-### Rebuild an embedded FrankenPHP application
+### Reusing builds
 
-For a native Linux build with only the FrankenPHP SAPI, static PHP embed, and `enable-zts: true`, use the same `craft.yml` for both steps:
+Run `spc craft` again with the same configuration to reuse the compiled PHP SAPIs and extensions. StaticPHP still resolves dependencies and runs its normal checks. It compares build options, extension selections, package metadata and the contents of the binary, library, header and module directories with the last successful build.
 
-```bash
-spc craft --prepare-frankenphp-runtime
-spc craft --reuse-frankenphp-runtime
-```
-
-Prepare in a fresh buildroot. Keep the prepared libraries, headers, sources, tools, and download metadata at their original paths. Update the directory given by `build-options.with-frankenphp-app` before reuse, and leave `clean-build` disabled during reuse. Reuse validates the prepared runtime and runs only the FrankenPHP build. The native library and include directories can be read-only. Give each build separate writable binary output, debug, and log locations if builds run concurrently.
-
-If a native input changes or a runtime file is missing or has changed, prepare a matching runtime again. Go initializes a cache scoped to the validated runtime and cgo flags on the first reuse. Set `GOCACHE` to a persistent writable directory to retain it across build stages.
+FrankenPHP has a separate stamp. Changing only `build-options.with-frankenphp-app` or the files in that directory rebuilds FrankenPHP while reusing the PHP embed library. Set `clean-build: true` to force a fresh build, for example after manually editing extracted sources.
 
 ## doctor
 

@@ -54,7 +54,7 @@ class PackageInstaller
     /** @var null|BuildRootTracker buildroot file tracker for debugging purpose */
     protected ?BuildRootTracker $tracker = null;
 
-    public function __construct(protected array $options = [], public readonly bool $interactive = true)
+    public function __construct(protected array $options = [], public readonly bool $interactive = true, private readonly bool $reuseBuilds = false)
     {
         ApplicationContext::set(PackageInstaller::class, $this);
         $builder = new PackageBuilder($options);
@@ -186,32 +186,12 @@ class PackageInstaller
      */
     public function run(bool $disable_delay_msg = false): void
     {
-        $reuseFrankenPhp = $this->options['reuse-frankenphp-runtime'] ?? false;
-        if ($reuseFrankenPhp) {
-            FrankenPhpRuntime::requireStamp();
-        }
-
         // apply build toolchain envs
         GlobalEnvManager::afterInit();
 
         if (empty($this->packages)) {
             // resolve input, make dependency graph
             $this->resolvePackages();
-        }
-
-        if ($reuseFrankenPhp) {
-            $frankenphp = $this->getTargetPackage('frankenphp');
-            if ($frankenphp === null) {
-                throw new WrongUsageException('Reusing a FrankenPHP runtime requires the FrankenPHP target.');
-            }
-            $runtimeKey = FrankenPhpRuntime::validate($this);
-            $frankenphp->validatePackage();
-            $this->ensureRequiredTools();
-            $builder = ApplicationContext::get(PackageBuilder::class);
-            $builder->setArgument('frankenphp-runtime-key', $runtimeKey);
-            logger()->notice('Reusing the prepared PHP embed runtime and rebuilding FrankenPHP.');
-            $builder->buildPackage($frankenphp, true);
-            return;
         }
 
         if ($this->interactive && !$disable_delay_msg) {
@@ -313,7 +293,9 @@ class PackageInstaller
                         ApplicationContext::set(DirDiff::class, $dirdiff);
                     }
                     /** @var LibraryPackage $package */
-                    $status = $builder->buildPackage($package, $this->isBuildPackage($package));
+                    $status = $this->reuseBuilds && $package instanceof TargetPackage && in_array($package->getName(), ['php', 'frankenphp'], true)
+                        ? CraftBuildCache::build($package, $this, $builder)
+                        : $builder->buildPackage($package, $is_to_build);
 
                     if ($is_to_build && ($this->options['pack-mode'] ?? false) === true) {
                         $package->runStage('packPrebuilt');
@@ -350,9 +332,6 @@ class PackageInstaller
         // Pure install operations must not overwrite the manifest of an existing build.
         if ($this->build_packages !== []) {
             new BuildManifestDumper()->dump($this->packages, $this->build_packages, $this->install_packages, $this);
-        }
-        if ($this->options['prepare-frankenphp-runtime'] ?? false) {
-            FrankenPhpRuntime::record($this);
         }
     }
 

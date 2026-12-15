@@ -12,7 +12,6 @@ use StaticPHP\Exception\SPCException;
 use StaticPHP\Exception\SPCInternalException;
 use StaticPHP\Registry\ArtifactLoader;
 use StaticPHP\Registry\PackageLoader;
-use StaticPHP\Util\FileSystem;
 
 abstract class Package
 {
@@ -153,7 +152,7 @@ abstract class Package
         if ($stamp === null) {
             return true;
         }
-        return is_file($stamp->file) && trim((string) file_get_contents($stamp->file)) === $stamp->value;
+        return $stamp->matches();
     }
 
     /**
@@ -168,8 +167,7 @@ abstract class Package
         }
         $this->assertStampIsUsable($this->getInstallFiles(), $stamp);
 
-        FileSystem::createDir(dirname($stamp->file));
-        FileSystem::writeFile($stamp->file, $stamp->value);
+        $stamp->write();
     }
 
     /**

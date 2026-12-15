@@ -9,7 +9,6 @@ use StaticPHP\Doctor\Doctor;
 use StaticPHP\Exception\ValidationException;
 use StaticPHP\Package\PackageBuilder;
 use StaticPHP\Package\PackageInstaller;
-use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Util\FileSystem;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -22,8 +21,6 @@ class CraftCommand extends BaseCommand
     public function configure(): void
     {
         $this->addArgument('craft', null, 'Path to craft.yml file', WORKING_DIR . '/craft.yml');
-        $this->addOption('prepare-frankenphp-runtime', null, null, 'Record a fresh native runtime for subsequent FrankenPHP app builds');
-        $this->addOption('reuse-frankenphp-runtime', null, null, 'Rebuild only FrankenPHP using a matching prepared native runtime');
     }
 
     public function handle(): int
@@ -51,24 +48,8 @@ class CraftCommand extends BaseCommand
         // apply env
         array_walk($craft['extra-env'], fn ($v, $k) => f_putenv("{$k}={$v}"));
 
-        $prepare = (bool) $this->getOption('prepare-frankenphp-runtime');
-        $reuse = (bool) $this->getOption('reuse-frankenphp-runtime');
-        if ($prepare || $reuse) {
-            $embedType = getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') ?: 'static';
-            if ($prepare && $reuse || PHP_OS_FAMILY !== 'Linux' || SystemTarget::getTargetOS() !== 'Linux' || SystemTarget::isCrossCompiling()
-                || $craft['sapi'] !== ['frankenphp'] || $embedType !== 'static' || empty($craft['build-options']['enable-zts'])
-                || $craft['shared-extensions'] !== [] || !empty($craft['build-options']['build-shared'])
-                || array_any(['all', 'cli', 'cgi', 'fpm', 'micro', 'embed'], fn ($sapi) => !empty($craft['build-options']["build-{$sapi}"]))
-                || !empty($craft['build-options']['maintainer-skip-build']) || !empty($craft['build-options']['with-added-patch'])) {
-                throw new ValidationException('Use one FrankenPHP runtime option with a native Linux, static, ZTS FrankenPHP-only craft configuration.');
-            }
-            if ($reuse && $craft['clean-build']) {
-                throw new ValidationException('Set clean-build to false when reusing a prepared FrankenPHP runtime.');
-            }
-        }
-
         // run doctor
-        if (!$reuse && $craft['craft-options']['doctor']) {
+        if ($craft['craft-options']['doctor']) {
             f_putenv('SPC_DOCTOR_WITH_RUST=' . (int) $craft['doctor-options']['with-rust']);
             $doctor = new Doctor($this->output, FIX_POLICY_AUTOFIX);
             if ($doctor->checkAll()) {
@@ -112,23 +93,12 @@ class CraftCommand extends BaseCommand
             FileSystem::resetDir(SOURCE_PATH);
         }
 
-        if ($prepare) {
-            foreach ([BUILD_LIB_PATH, BUILD_INCLUDE_PATH] as $path) {
-                if (is_dir($path) && count(scandir($path) ?: []) > 2) {
-                    throw new ValidationException('Preparing a FrankenPHP runtime requires empty library and include directories. Use a fresh buildroot or clean-build.');
-                }
-            }
-            FileSystem::removeFileIfExists(BUILD_ROOT_PATH . '/.frankenphp-runtime.json');
-        }
-        if ($prepare || $reuse) {
-            $build_options['prepare-frankenphp-runtime'] = $prepare;
-            $build_options['reuse-frankenphp-runtime'] = $reuse;
-        }
-
         $starttime = microtime(true);
         // run installer
-        $installer = new PackageInstaller($build_options);
-        ApplicationContext::get(PackageBuilder::class)->setArgument('extensions', implode(',', $craft['extensions']));
+        $installer = new PackageInstaller($build_options, reuseBuilds: true);
+        $builder = ApplicationContext::get(PackageBuilder::class);
+        $builder->setArgument('extensions', implode(',', $craft['extensions']));
+        $builder->setArgument('craft-env', $craft['extra-env']);
         $installer->addBuildPackage('php');
         $installer->run(true);
 
