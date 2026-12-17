@@ -45,17 +45,29 @@ class FileList implements DownloadTypeInterface, CheckUpdateInterface
 
     protected function fetchFileList(string $name, array $config, ArtifactDownloader $downloader): array
     {
-        logger()->debug("Fetching file list from {$config['url']}");
-        $page = default_shell()->executeCurl($config['url'], retries: $downloader->getRetry());
-        preg_match_all($config['regex'], $page ?: '', $matches);
-        if (!$matches) {
-            throw new DownloaderException("Failed to get {$name} file list from {$config['url']}");
+        // curl only retries some HTTP errors, and a mirror can answer with a page that lists nothing
+        $retries = $downloader->getRetry();
+        while (true) {
+            logger()->debug("Fetching file list from {$config['url']}");
+            $page = $this->fetchPage($config['url'], $downloader->getRetry());
+            if ($page === false) {
+                $error = "Failed to get {$name} file list from {$config['url']}";
+            } else {
+                preg_match_all($config['regex'], $page, $matches);
+                if (count($matches['version'] ?? []) > 0) {
+                    break;
+                }
+                $error = "Failed to get {$name} file list from {$config['url']}: no version parsed";
+            }
+            if ($retries <= 0) {
+                throw new DownloaderException($error);
+            }
+            logger()->warning("{$error}, retrying... ({$retries} retries left)");
+            --$retries;
+            $this->waitBeforeRetry();
         }
         $versions = [];
         $cnt = count($matches['version']);
-        if ($cnt === 0) {
-            throw new DownloaderException("Failed to get {$name} file list from {$config['url']}: no version parsed");
-        }
         logger()->debug("Matched {$cnt} versions for {$name}");
         foreach ($matches['version'] as $i => $version) {
             $lower = strtolower($version);
@@ -70,5 +82,15 @@ class FileList implements DownloadTypeInterface, CheckUpdateInterface
         $filename = end($versions);
         $version = array_key_last($versions);
         return [$filename, $version, $versions];
+    }
+
+    protected function fetchPage(string $url, int $retries): false|string
+    {
+        return default_shell()->executeCurl($url, retries: $retries);
+    }
+
+    protected function waitBeforeRetry(): void
+    {
+        sleep(2);
     }
 }
