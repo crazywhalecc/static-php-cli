@@ -35,11 +35,9 @@ final class CraftBuildCache
             return $builder->buildPackage($target, true);
         }
         if ($name === 'frankenphp') {
-            $runtime = self::nativeFiles($inputs);
-            $builder->setArgument('frankenphp-runtime-key', $runtime);
             $app = trim((string) $target->getBuildOption('with-frankenphp-app'), "\"'");
             $hash = hash_init('sha256');
-            hash_update($hash, $runtime . "\0" . getenv('FRANKENPHP_VERSION'));
+            hash_update($hash, self::nativeFiles($inputs) . "\0" . getenv('FRANKENPHP_VERSION'));
             if ($app !== '') {
                 if (!is_dir($app)) {
                     // Let the regular build report the invalid option.
