@@ -471,10 +471,10 @@ class php extends TargetPackage
 
     #[BeforeStage('php', 'build')]
     #[PatchDescription('Replace XtOffsetOf (removed in PHP 8.6) with offsetof in extension sources')]
-    public function patchExtensionXtOffsetOf(PackageInstaller $installer): void
+    public function patchExtensionXtOffsetOf(PackageInstaller $installer): bool
     {
         if (self::getPHPVersionID() < 80600) {
-            return;
+            return false;
         }
         foreach ($installer->getResolvedPackages(PhpExtensionPackage::class) as $ext) {
             // extensions bundled with php-src are already 8.6-clean
@@ -497,6 +497,7 @@ class php extends TargetPackage
                 FileSystem::writeFile($file, str_replace('XtOffsetOf', 'offsetof', $content));
             }
         }
+        return true;
     }
 
     /**

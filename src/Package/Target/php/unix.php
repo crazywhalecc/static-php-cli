@@ -69,7 +69,7 @@ trait unix
 
     #[BeforeStage('php', [self::class, 'configureForUnix'], 'php')]
     #[PatchDescription('Patch configure to use -std=gnu17 instead of -std=gnu23 for PHP <= 8.2')]
-    public function patchBeforeConfigure(TargetPackage $package): void
+    public function patchBeforeConfigure(TargetPackage $package): bool
     {
         if (SystemTarget::isUnix() && self::getPHPVersionID() < 80300) {
             FileSystem::replaceFileStr(
@@ -77,7 +77,9 @@ trait unix
                 "for ac_arg in '' -std=gnu23",
                 "for ac_arg in '' -std=gnu17",
             );
+            return true;
         }
+        return false;
     }
 
     #[Stage]
@@ -211,20 +213,28 @@ trait unix
 
     #[BeforeStage('php', [self::class, 'makeForUnix'], 'php')]
     #[PatchDescription('Patch Makefile to fix //lib path for Linux builds')]
-    #[PatchDescription('Patch BUILD_CC to use system cc instead of zig-cc (prevents minilua crash)')]
-    public function tryPatchMakefileUnix(TargetPackage $package, ToolchainInterface $toolchain): void
+    public function tryPatchMakefileUnix(TargetPackage $package): bool
     {
         if (SystemTarget::getTargetOS() !== 'Linux') {
-            return;
+            return false;
         }
 
         // replace //lib with /lib in Makefile
         shell()->cd($package->getSourceDir())->exec('sed -i "s|//lib|/lib|g" Makefile');
+        return true;
+    }
 
-        if ($toolchain instanceof ZigToolchain) {
-            $makefile = "{$package->getSourceDir()}/Makefile";
-            FileSystem::replaceFileRegex($makefile, '/^BUILD_CC\s*=\s*zig-cc\s*$/m', 'BUILD_CC = cc');
+    #[BeforeStage('php', [self::class, 'makeForUnix'], 'php')]
+    #[PatchDescription('Patch BUILD_CC to use system cc instead of zig-cc (prevents minilua crash)')]
+    public function tryPatchMakefileBuildCcUnix(TargetPackage $package, ToolchainInterface $toolchain): bool
+    {
+        if (SystemTarget::getTargetOS() !== 'Linux' || !$toolchain instanceof ZigToolchain) {
+            return false;
         }
+
+        $makefile = "{$package->getSourceDir()}/Makefile";
+        FileSystem::replaceFileRegex($makefile, '/^BUILD_CC\s*=\s*zig-cc\s*$/m', 'BUILD_CC = cc');
+        return true;
     }
 
     #[BeforeStage('php', [self::class, 'makeForUnix'], 'php')]

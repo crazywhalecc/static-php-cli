@@ -18,12 +18,14 @@ class rar extends PhpExtensionPackage
 {
     #[BeforeStage('php', [php::class, 'buildconfForUnix'], 'ext-rar')]
     #[PatchDescription('rar extension workaround for newer Xcode clang (>= 15.0)')]
-    public function patchBeforeBuildconf(): void
+    public function patchBeforeBuildconf(): bool
     {
         // workaround for newer Xcode clang (>= 15.0)
         if (SystemTarget::getTargetOS() === 'Darwin') {
             FileSystem::replaceFileStr("{$this->getBuildDir()}/config.m4", '-Wall -fvisibility=hidden', '-Wall -Wno-incompatible-function-pointer-types -fvisibility=hidden');
+            return true;
         }
+        return false;
     }
 
     /**
@@ -38,12 +40,14 @@ class rar extends PhpExtensionPackage
     #[BeforeStage('ext-rar', [self::class, 'configureForUnix'])]
     #[BeforeStage('php', [php::class, 'buildconfForUnix'], 'ext-rar')]
     #[PatchDescription('Recreate rar.map omitted from php-rar release tarballs but required by config.m4')]
-    public function patchMissingRarMap(): void
+    public function patchMissingRarMap(): bool
     {
         $mapFile = "{$this->getBuildDir()}/rar.map";
         if (!file_exists($mapFile)) {
             FileSystem::writeFile($mapFile, "{ global: get_module; local: *; };\n");
+            return true;
         }
+        return false;
     }
 
     /**
@@ -64,8 +68,9 @@ class rar extends PhpExtensionPackage
 
     #[BeforeStage('php', [php::class, 'makeForWindows'], 'ext-rar')]
     #[PatchDescription('Keep the PHP Windows SDK macros and hide PARSE_SERVER from unrar headers')]
-    public function patchUnrarWindowsVersion(): void
+    public function patchUnrarWindowsVersion(): bool
     {
+        $patched = false;
         $file = $this->getBuildDir() . '/unrar/os.hpp';
         if (is_file($file)) {
             // unrar/os.hpp unconditionally changes WINVER/_WIN32_WINNT to Windows XP.
@@ -77,6 +82,7 @@ class rar extends PhpExtensionPackage
                 "#ifndef WINVER\n#define WINVER _WIN32_WINNT_WINXP\n#endif\n"
                 . "#ifndef _WIN32_WINNT\n#define _WIN32_WINNT _WIN32_WINNT_WINXP\n#endif"
             );
+            $patched = true;
         }
 
         // php_variables.h defines PARSE_SERVER as 5. unrar's os.hpp includes
@@ -85,11 +91,11 @@ class rar extends PhpExtensionPackage
         // "5 = (PARSE_MIME + 1)" and breaks main/internal_functions.c on MSVC.
         $header = $this->getBuildDir() . '/php_rar.h';
         if (!is_file($header)) {
-            return;
+            return $patched;
         }
         $content = FileSystem::readFile($header);
         if (str_contains($content, 'SPC_RAR_PARSE_SERVER_UNDEF')) {
-            return;
+            return $patched;
         }
         $content = str_replace(
             '#include "unrar/os.hpp"',
@@ -100,5 +106,6 @@ class rar extends PhpExtensionPackage
             $content
         );
         FileSystem::writeFile($header, $content);
+        return true;
     }
 }

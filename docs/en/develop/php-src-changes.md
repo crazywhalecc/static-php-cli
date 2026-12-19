@@ -13,7 +13,7 @@ Changes enter the source tree at several points:
 3. **Before an individual SAPI or extension build**: conditional hooks patch generated Makefiles or extension sources.
 4. **Temporarily around a stage**: a small number of changes are backed up and restored after that SAPI has been built.
 
-Methods annotated with `#[PatchDescription]` emit a `[PATCH]` message when StaticPHP invokes them through its lifecycle/DI dispatcher. This is useful for tracing a build, but it is not a complete machine-readable manifest: direct method calls do not pass through that logger, and a few source rewrites and generated-file changes are not annotated.
+Methods annotated with `#[PatchDescription]` emit a `[PATCH]` message when StaticPHP invokes them through its lifecycle/DI dispatcher. The message is logged after the method runs, and it is skipped when the method returns `false` or bails out through `spc_skip_if()` / `spc_skip_unless()`, so a patch that does not apply to the current build (wrong PHP version, already patched source) should do one of the two. Changes that can be skipped independently belong in separate methods, each with its own `#[PatchDescription]`. This is useful for tracing a build, but it is not a complete machine-readable manifest: direct method calls do not pass through that logger, and a few source rewrites and generated-file changes are not annotated.
 
 ## Changes Applied After Extraction
 

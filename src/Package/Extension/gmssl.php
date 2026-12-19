@@ -17,18 +17,19 @@ class gmssl extends PhpExtensionPackage
     #[BeforeStage('php', [php::class, 'buildconfForUnix'], 'ext-gmssl')]
     #[BeforeStage('php', [php::class, 'buildconfForWindows'], 'ext-gmssl')]
     #[PatchDescription('Fix ext-gmssl compatibility with GmSSL versions where SM2_VERIFY_CTX was removed (unified into SM2_SIGN_CTX)')]
-    public function patchSm2VerifyCtx(): void
+    public function patchSm2VerifyCtx(): bool
     {
         // See: https://github.com/crazywhalecc/static-php-cli/issues/1182
         $header = BUILD_INCLUDE_PATH . '/gmssl/sm2.h';
         if (file_exists($header) && str_contains(FileSystem::readFile($header), 'SM2_VERIFY_CTX')) {
-            return;
+            return false;
         }
         FileSystem::replaceFileStr(
             "{$this->getBuildDir()}/gmssl.c",
             'SM2_VERIFY_CTX',
             'SM2_SIGN_CTX'
         );
+        return true;
     }
 
     #[BeforeStage('php', [php::class, 'buildconfForUnix'], 'ext-gmssl')]
