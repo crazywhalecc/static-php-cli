@@ -64,7 +64,7 @@ trait frankenphp
 
         // full-static build flags
         if ($toolchain->isStatic()) {
-            $extLdFlags = "-extldflags '-static-pie -Wl,-z,stack-size=0x80000{$dynamic_exports} {$package->getLibExtraLdFlags()}'";
+            $extLdFlags = "-extldflags '-static-pie -Wl,-z,stack-size=0x80000 {$package->getLibExtraLdFlags()}'";
             $muslTags = 'static_build,';
             $staticFlags = '-static-pie';
         } else {

@@ -344,7 +344,7 @@ trait unix
     }
 
     #[Stage]
-    public function makeEmbedForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeEmbedForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, ToolchainInterface $toolchain): void
     {
         InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make embed'));
         $shared_exts = array_filter(
@@ -397,7 +397,9 @@ trait unix
             $ar = getenv('AR') ?: 'ar';
             $libphp_a = "{$package->getLibDir()}/libphp.a";
             shell()->exec("{$ar} -t {$libphp_a} | grep '\\.a$' | xargs -n1 {$ar} d {$libphp_a}");
-            UnixUtil::exportDynamicSymbols($libphp_a);
+            if (!$toolchain->isStatic()) {
+                UnixUtil::exportDynamicSymbols($libphp_a);
+            }
         }
 
         // deploy embed php scripts
@@ -901,24 +903,12 @@ trait unix
     private function makeVars(PackageInstaller $installer): array
     {
         $config = new SPCConfigUtil(['libs_only_deps' => true])->configForResolvedBuild(['php'], $installer);
-        $static = ApplicationContext::get(ToolchainInterface::class)->isStatic();
-        $program_flags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']}";
-        if ($static) {
-            $program_flags .= ' -all-static';
-        }
-        $program_flags .= ' ' . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM');
-        if (SystemTarget::getTargetOS() === 'Linux') {
-            // A trailing -pie would override -no-pie from either global or PHP-specific flags.
-            if (!preg_match('/(?:^|\s)-no-pie(?:\s|$)/', $program_flags)) {
-                $program_flags .= ' -pie';
-            }
-            if ($static && SystemTarget::getLibc() === 'musl') {
-                // Static musl cannot dlopen extensions. Hide the symbols libtool exports with -export-dynamic.
-                // Zig forwards -T for executables. INSERT preserves GNU ld's default section layout.
-                $script = $this->getLibDir() . '/php-static.ld';
-                FileSystem::writeFile($script, "VERSION { { local: *; }; }\nSECTIONS {} INSERT AFTER .text;\n");
-                $program_flags .= " -Wl,-T,{$script}";
-            }
+        $static = ApplicationContext::get(ToolchainInterface::class)->isStatic() ? '-all-static' : '';
+        $program_flags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']} {$static} "
+            . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM');
+        // A trailing -pie would override -no-pie from either global or PHP-specific flags.
+        if (SystemTarget::getTargetOS() === 'Linux' && !preg_match('/(?:^|\s)-no-pie(?:\s|$)/', $program_flags)) {
+            $program_flags .= ' -pie';
         }
 
         // Append SPC_EXTRA_LIBS to libs for dynamic linking support (e.g., X11)
