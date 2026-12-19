@@ -34,6 +34,9 @@ spc build:php "mbstring,pcntl" --build-cli
 SPC_CONCURRENCY=4 spc build:php "mbstring,pcntl" --build-cli
 ```
 
+On Unix, SPC builds compatible CLI, CGI, FPM and embed targets in a single `make` invocation.
+`SPC_CONCURRENCY` limits the number of simultaneous jobs, including the individual links.
+
 Or, if you need to modify an environment variable for a long time, you can modify the `config/env.ini` file.
 
 `config/env.ini` is divided into three sections: `[global]` is globally effective, `[windows]`, `[macos]`, `[linux]` are only effective for the corresponding operating system.
