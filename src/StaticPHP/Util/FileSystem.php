@@ -422,6 +422,10 @@ class FileSystem
      */
     public static function isRelativePath(string $path): bool
     {
+        // Stream wrapper paths (e.g. phar://... when running from spc.phar) are always absolute
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $path) === 1) {
+            return false;
+        }
         if (DIRECTORY_SEPARATOR === '\\') {
             return !(strlen($path) > 2 && ctype_alpha($path[0]) && $path[1] === ':');
         }
