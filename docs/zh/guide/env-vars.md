@@ -49,3 +49,12 @@ SPC_CONCURRENCY=4
 SPC_DEFAULT_CFLAGS="-O3"
 ```
 
+## 同时构建多个 PHP SAPI
+
+在 Unix 上，SPC 会在一次 `make` 调用中构建兼容的 CLI、CGI、FPM 和 embed 目标。
+`SPC_CONCURRENCY` 限制并发任务数，包括各个目标的链接任务。
+使用配置文件引导优化（PGO）时，各个 SAPI 会根据自己的性能数据单独调用 `make`。
+
+`SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP` 仅为 libphp 添加额外的编译参数。
+在 Linux 上构建共享库时，如果 libtool 分别生成位置无关代码（PIC）目标文件和可执行程序的目标文件，SPC 会将这些参数用于 libphp 的 PIC 目标文件及其链接步骤。
+如果无法分开生成这两类目标文件，SPC 会使用指定的参数单独重新构建 libphp。共享扩展仍使用各自的编译参数。

@@ -18,6 +18,7 @@ use StaticPHP\Package\PackageBuilder;
 use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Package\PhpExtensionPackage;
 use StaticPHP\Package\TargetPackage;
+use StaticPHP\Registry\PackageLoader;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Toolchain\Interface\ToolchainInterface;
 use StaticPHP\Toolchain\ToolchainManager;
@@ -266,37 +267,49 @@ trait unix
         logger()->info('cleaning up php-src build files');
         shell()->cd($package->getSourceDir())->exec('make clean');
 
-        if ($bootstrap_cli || $installer->isPackageResolved('php-cli')) {
-            $package->runStage([self::class, 'makeCliForUnix'], ['deploy' => !$bootstrap_cli]);
-        }
         if ($bootstrap_cli) {
+            $package->runStage([self::class, 'makeCliForUnix'], ['deploy' => false]);
             return;
         }
-        if ($installer->isPackageResolved('php-cgi')) {
-            $package->runStage([self::class, 'makeCgiForUnix']);
+
+        $programs = array_filter([
+            'cli' => 'makeCliForUnix',
+            'cgi' => 'makeCgiForUnix',
+            'fpm' => 'makeFpmForUnix',
+        ], static fn ($sapi) => $installer->isPackageResolved('php-' . $sapi), ARRAY_FILTER_USE_KEY);
+        $micro = $installer->isPackageResolved('php-micro');
+        $embed = $installer->isPackageResolved('php-embed');
+        $targets = array_keys($programs);
+
+        // A later SAPI's pre-build hooks may change the flags or clean the tree (e.g. PGO).
+        $separate = array_any(array_slice($programs, 1), self::hasBeforeMakeHook(...))
+            || (isset($programs['cli']) && $installer->isPackageResolved('ext-readline') && ApplicationContext::get(ToolchainInterface::class)->isStatic());
+        $embed_target = null;
+        if ($embed && $targets && !$separate && !$micro && !self::hasBeforeMakeHook('makeEmbedForUnix')) {
+            $embed_target = $this->prepareCombinedEmbed($package);
+            if ($embed_target !== null) {
+                $targets[] = $embed_target;
+            }
         }
-        if ($installer->isPackageResolved('php-fpm')) {
-            $package->runStage([self::class, 'makeFpmForUnix']);
+
+        // The first selected stage runs make. Each stage still deploys its own output.
+        foreach ($programs as $sapi => $stage) {
+            $package->runStage([self::class, $stage], ['targets' => $separate ? [$sapi] : $targets]);
+            $targets = [];
         }
-        if ($installer->isPackageResolved('php-micro')) {
+        if ($micro) {
             $package->runStage([self::class, 'makeMicroForUnix']);
         }
-        if ($installer->isPackageResolved('php-embed')) {
-            $package->runStage([self::class, 'makeEmbedForUnix']);
+        if ($embed) {
+            $package->runStage([self::class, 'makeEmbedForUnix'], ['prebuilt' => $embed_target !== null]);
         }
     }
 
     #[Stage]
-    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $deploy = true): void
+    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $deploy = true, array $targets = ['cli']): void
     {
         $start = microtime(true);
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make cli'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} cli");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         if ($deploy) {
             $builder->deployBinary("{$package->getSourceDir()}/sapi/cli/php", BUILD_BIN_PATH . '/php');
@@ -306,16 +319,10 @@ trait unix
     }
 
     #[Stage]
-    public function makeCgiForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeCgiForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets = ['cgi']): void
     {
         $start = microtime(true);
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make cgi'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} cgi");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         $builder->deployBinary("{$package->getSourceDir()}/sapi/cgi/php-cgi", BUILD_BIN_PATH . '/php-cgi');
         $package->setOutput('Binary path for cgi SAPI', BUILD_BIN_PATH . '/php-cgi');
@@ -323,16 +330,10 @@ trait unix
     }
 
     #[Stage]
-    public function makeFpmForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeFpmForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets = ['fpm']): void
     {
         $start = microtime(true);
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make fpm'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} fpm");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         $builder->deployBinary("{$package->getSourceDir()}/sapi/fpm/php-fpm", BUILD_BIN_PATH . '/php-fpm');
         $package->setOutput('Binary path for fpm SAPI', BUILD_BIN_PATH . '/php-fpm');
@@ -385,7 +386,7 @@ trait unix
     }
 
     #[Stage]
-    public function makeEmbedForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeEmbedForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $prebuilt = false): void
     {
         $start = microtime(true);
         InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make embed'));
@@ -403,7 +404,7 @@ trait unix
 
         $vars = $this->makeVars($installer);
         $libphp_cflags = trim(getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP') ?: '');
-        if ($libphp_cflags !== '') {
+        if (!$prebuilt && $libphp_cflags !== '') {
             $libphp_vars = $vars;
             $libphp_vars['EXTRA_CFLAGS'] = clean_spaces(($vars['EXTRA_CFLAGS'] ?? '') . ' ' . $libphp_cflags);
             $libphp_make_args = $this->makeVarsToArgs($libphp_vars);
@@ -832,6 +833,67 @@ trait unix
         }
         $php .= "echo '[micro-test-end]';\n";
         return $php;
+    }
+
+    private static function hasBeforeMakeHook(string $stage): bool
+    {
+        return iterator_count(PackageLoader::getBeforeStageCallbacks('php', $stage)) > 0;
+    }
+
+    private function prepareCombinedEmbed(TargetPackage $package): ?string
+    {
+        $source = $package->getSourceDir();
+        $makefile = FileSystem::readFile($source . '/Makefile');
+        if (!preg_match('/^OVERALL_TARGET[ \t]*=[ \t]*(libphp\d*\.(?:la|dylib))[ \t]*$/m', $makefile, $match)) {
+            return null;
+        }
+        if (trim(getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP') ?: '') === '') {
+            return $match[1];
+        }
+        if ($match[1] !== 'libphp.la' || SystemTarget::getTargetOS() !== 'Linux'
+            || getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') !== 'shared' || !is_file($source . '/libtool')) {
+            return null;
+        }
+
+        // Only the first libtool compile produces the PIC sibling used by shared libphp.
+        $libtool = FileSystem::readFile($source . '/libtool');
+        if (!preg_match('/^build_libtool_libs=yes$/m', $libtool) || !preg_match('/^build_old_libs=yes$/m', $libtool)
+            || !preg_match('/^pic_mode=default$/m', $libtool)) {
+            return null;
+        }
+        $compile = 'command="$base_compile $qsrcfile $pic_flag"';
+        $pic_compile = 'command="$base_compile $qsrcfile $pic_flag ${SPC_LIBPHP_PIC_FLAGS-}"';
+        if (!str_contains($libtool, $pic_compile)) {
+            $offset = strpos($libtool, $compile);
+            if ($offset === false) {
+                return null;
+            }
+            FileSystem::writeFile($source . '/libtool', substr_replace($libtool, $pic_compile, $offset, strlen($compile)));
+        }
+        $rules = <<<'MAKE'
+
+            $(PHP_GLOBAL_OBJS) $(PHP_SAPI_OBJS): private export SPC_LIBPHP_PIC_FLAGS := $(SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP)
+            libphp.la: private override EXTRA_CFLAGS += $(SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP)
+
+            MAKE;
+        if (!str_contains($makefile, $rules)) {
+            FileSystem::writeFile($source . '/Makefile', $rules, FILE_APPEND);
+        }
+        return $match[1];
+    }
+
+    private function makeProgramTargets(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets): void
+    {
+        if (!$targets) {
+            return;
+        }
+        $goals = implode(' ', $targets);
+        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow("make {$goals}"));
+        $vars = $this->makeVars($installer);
+        $makeArgs = $this->makeVarsToArgs($vars);
+        shell()->cd($package->getSourceDir())
+            ->setEnv($vars)
+            ->exec("make -j{$builder->concurrency} {$makeArgs} {$goals}");
     }
 
     /**

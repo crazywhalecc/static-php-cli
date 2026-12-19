@@ -54,3 +54,12 @@ SPC_CONCURRENCY=4
 SPC_DEFAULT_CFLAGS="-O3"
 ```
 
+## Building multiple PHP SAPIs
+
+On Unix, SPC passes compatible CLI, CGI, FPM and embed targets to one `make` invocation.
+`SPC_CONCURRENCY` limits the number of simultaneous jobs, including the individual links.
+Profile-guided builds keep separate make invocations for each SAPI's profile.
+
+`SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP` adds compiler flags only to libphp.
+For shared Linux builds where libtool produces separate PIC and executable objects, SPC applies these flags to the PIC objects used by libphp and to its link.
+If the objects cannot be separated, SPC rebuilds libphp with the requested flags. Shared extensions keep their own flags.
