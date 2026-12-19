@@ -54,3 +54,26 @@ SPC_CONCURRENCY=4
 [linux]
 SPC_DEFAULT_CFLAGS="-O3"
 ```
+
+## Building a smaller static Linux CLI
+
+Fully static musl executables skip dynamic symbol exports automatically. Linux builds still default to `-O3` and position-independent executables (PIE).
+
+With the default Zig toolchain, use `-Oz` for size or `-Os` for a less aggressive optimization. Start with a clean build directory so dependencies also use the new flags.
+
+`SPC_DEFAULT_CFLAGS` replaces the entire default flag list. Keep `-ffunction-sections -fdata-sections` so the linker can discard unused code and data. This example also lets the compiler omit frame pointers.
+
+```shell
+SPC_DEFAULT_CFLAGS="-fPIC -Oz -pipe -fno-plt -fno-semantic-interposition -fstack-clash-protection -ffunction-sections -fdata-sections -Wno-unused-command-line-argument" \
+spc build:php "session,mysqli,mysqlnd,openssl,pgsql,sqlite3,zlib" --build-cli
+```
+
+This keeps PIE enabled. Adding `-no-pie` removes the static PIE relocation table and disables address randomization for the main executable.
+
+- To pass `-no-pie` to both libraries and PHP, add it to `SPC_DEFAULT_LDFLAGS`. Setting `SPC_DEFAULT_LDFLAGS="-no-pie"` alone replaces all default linker flags. To keep the other Linux defaults, use the following setting before the build.
+
+  ```shell
+  export SPC_DEFAULT_LDFLAGS="-Wl,-z,relro -Wl,--as-needed -Wl,-z,now -Wl,-z,noexecstack -Wl,--gc-sections -no-pie"
+  ```
+
+- To disable PIE only for the CLI, CGI, FPM and micro executables, set `SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM="-no-pie"`.

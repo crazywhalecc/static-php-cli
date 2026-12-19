@@ -58,7 +58,7 @@ trait frankenphp
         $dynamic_exports = '';
         if (getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') === 'shared') {
             $libphp_version = preg_replace('/\.\d+$/', '', $libphp_version);
-        } elseif ($dynamicSymbolsArgument = LinuxUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a')) {
+        } elseif (!$toolchain->isStatic() && ($dynamicSymbolsArgument = LinuxUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a'))) {
             $dynamic_exports = ' ' . $dynamicSymbolsArgument;
         }
 

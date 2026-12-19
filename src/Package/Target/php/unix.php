@@ -212,6 +212,7 @@ trait unix
     #[BeforeStage('php', [self::class, 'makeForUnix'], 'php')]
     #[PatchDescription('Patch Makefile to fix //lib path for Linux builds')]
     #[PatchDescription('Patch BUILD_CC to use system cc instead of zig-cc (prevents minilua crash)')]
+    #[PatchDescription('Drop -export-dynamic from fully static musl executable links')]
     public function tryPatchMakefileUnix(TargetPackage $package, ToolchainInterface $toolchain): void
     {
         if (SystemTarget::getTargetOS() !== 'Linux') {
@@ -221,8 +222,13 @@ trait unix
         // replace //lib with /lib in Makefile
         shell()->cd($package->getSourceDir())->exec('sed -i "s|//lib|/lib|g" Makefile');
 
+        $makefile = "{$package->getSourceDir()}/Makefile";
+        if ($toolchain->isStatic() && SystemTarget::getLibc() === 'musl') {
+            // Static musl cannot dlopen extensions. Libtool appends the export flag after our linker flags.
+            FileSystem::replaceFileRegex($makefile, '/^(BUILD_(?:CLI|CGI|FPM|MICRO)\h*=.*)\h-export-dynamic(?=\s|$)/m', '$1');
+        }
+
         if ($toolchain instanceof ZigToolchain) {
-            $makefile = "{$package->getSourceDir()}/Makefile";
             FileSystem::replaceFileRegex($makefile, '/^BUILD_CC\s*=\s*zig-cc\s*$/m', 'BUILD_CC = cc');
         }
     }
@@ -659,8 +665,7 @@ trait unix
             foreach (glob(BUILD_LIB_PATH . "/libphp*.{$suffix}") as $file) {
                 unlink($file);
             }
-            // calling getDynamicExportedSymbols on non-Linux is okay
-            if ($dynamic_exports = UnixUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a')) {
+            if (!$toolchain->isStatic() && ($dynamic_exports = UnixUtil::getDynamicExportedSymbols(BUILD_LIB_PATH . '/libphp.a'))) {
                 $dynamic_exports = ' ' . $dynamic_exports;
             }
         }
@@ -903,7 +908,12 @@ trait unix
     {
         $config = new SPCConfigUtil(['libs_only_deps' => true])->configForResolvedBuild(['php'], $installer);
         $static = ApplicationContext::get(ToolchainInterface::class)->isStatic() ? '-all-static' : '';
-        $pie = SystemTarget::getTargetOS() === 'Linux' ? '-pie' : '';
+        $program_flags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']} {$static} "
+            . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM');
+        // A trailing -pie would override -no-pie from either global or PHP-specific flags.
+        if (SystemTarget::getTargetOS() === 'Linux' && !preg_match('/(?:^|\s)-no-pie(?:\s|$)/', $program_flags)) {
+            $program_flags .= ' -pie';
+        }
 
         // Append SPC_EXTRA_LIBS to libs for dynamic linking support (e.g., X11)
         $extra_libs = getenv('SPC_EXTRA_LIBS') ?: '';
@@ -912,7 +922,7 @@ trait unix
         return array_filter([
             'EXTRA_CFLAGS' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS'),
             'EXTRA_CXXFLAGS' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CXXFLAGS'),
-            'EXTRA_LDFLAGS_PROGRAM' => deduplicate_flags(getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']} {$static} {$pie}"),
+            'EXTRA_LDFLAGS_PROGRAM' => deduplicate_flags($program_flags),
             'EXTRA_LDFLAGS' => $config['ldflags'],
             'EXTRA_LIBS' => $libs,
         ]);
