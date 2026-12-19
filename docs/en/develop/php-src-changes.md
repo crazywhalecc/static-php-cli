@@ -99,7 +99,6 @@ Linux and macOS builds apply the following target-aware changes:
 | PHP 8.6 and later with `php-embed` | generated `configure` | Also enables the CLI SAPI, because PHP 8.6 links the CLI objects into `libphp` for `do_php_cli()` |
 | Dynamically linked musl target | `TSRM/TSRM.h` | Gives the main TSRM TLS cache symbol default visibility so shared extensions using the `initial-exec` TLS model can load |
 | Linux | generated `Makefile` | Normalizes accidental `//lib` paths to `/lib` |
-| Fully static Linux musl | generated `Makefile` | Removes `-export-dynamic` from CLI, CGI, FPM and micro link rules because static musl cannot load shared extensions |
 | Linux with Zig | generated `Makefile` | Uses the host `cc` for `BUILD_CC` instead of `zig-cc`, preventing host tools such as minilua from being built for the target environment |
 | A release linker flag is present | `ext/standard/info.c` | Hides the configure command from PHP information output |
 

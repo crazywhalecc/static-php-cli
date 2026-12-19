@@ -99,7 +99,6 @@ Linux 和 macOS 构建会应用以下与目标相关的修改：
 | PHP 8.6 及以后且启用 `php-embed` | 生成的 `configure` | 同时启用 CLI SAPI，因为 PHP 8.6 会把 CLI 目标文件链接进 `libphp` 供 `do_php_cli()` 使用 |
 | 动态链接的 musl 目标 | `TSRM/TSRM.h` | 为主 TSRM TLS cache 符号添加 default visibility，使采用 `initial-exec` TLS model 的共享扩展可以加载 |
 | Linux | 生成的 `Makefile` | 把意外出现的 `//lib` 路径规范化为 `/lib` |
-| Linux 全静态 musl | 生成的 `Makefile` | 静态链接的 musl 无法加载共享扩展，因此从 CLI、CGI、FPM 和 micro 的链接规则中移除 `-export-dynamic` |
 | 使用 Zig 的 Linux | 生成的 `Makefile` | 让 `BUILD_CC` 使用宿主机 `cc` 而不是 `zig-cc`，避免 minilua 等宿主工具被构建为目标环境程序 |
 | 存在 release 链接参数 | `ext/standard/info.c` | 从 PHP 信息输出中隐藏 configure 命令 |
 

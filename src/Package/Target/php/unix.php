@@ -212,7 +212,6 @@ trait unix
     #[BeforeStage('php', [self::class, 'makeForUnix'], 'php')]
     #[PatchDescription('Patch Makefile to fix //lib path for Linux builds')]
     #[PatchDescription('Patch BUILD_CC to use system cc instead of zig-cc (prevents minilua crash)')]
-    #[PatchDescription('Drop -export-dynamic from fully static musl executable links')]
     public function tryPatchMakefileUnix(TargetPackage $package, ToolchainInterface $toolchain): void
     {
         if (SystemTarget::getTargetOS() !== 'Linux') {
@@ -222,13 +221,8 @@ trait unix
         // replace //lib with /lib in Makefile
         shell()->cd($package->getSourceDir())->exec('sed -i "s|//lib|/lib|g" Makefile');
 
-        $makefile = "{$package->getSourceDir()}/Makefile";
-        if ($toolchain->isStatic() && SystemTarget::getLibc() === 'musl') {
-            // Static musl cannot dlopen extensions. Libtool appends the export flag after our linker flags.
-            FileSystem::replaceFileRegex($makefile, '/^(BUILD_(?:CLI|CGI|FPM|MICRO)\h*=.*)\h-export-dynamic(?=\s|$)/m', '$1');
-        }
-
         if ($toolchain instanceof ZigToolchain) {
+            $makefile = "{$package->getSourceDir()}/Makefile";
             FileSystem::replaceFileRegex($makefile, '/^BUILD_CC\s*=\s*zig-cc\s*$/m', 'BUILD_CC = cc');
         }
     }
@@ -907,12 +901,24 @@ trait unix
     private function makeVars(PackageInstaller $installer): array
     {
         $config = new SPCConfigUtil(['libs_only_deps' => true])->configForResolvedBuild(['php'], $installer);
-        $static = ApplicationContext::get(ToolchainInterface::class)->isStatic() ? '-all-static' : '';
-        $program_flags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']} {$static} "
-            . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM');
-        // A trailing -pie would override -no-pie from either global or PHP-specific flags.
-        if (SystemTarget::getTargetOS() === 'Linux' && !preg_match('/(?:^|\s)-no-pie(?:\s|$)/', $program_flags)) {
-            $program_flags .= ' -pie';
+        $static = ApplicationContext::get(ToolchainInterface::class)->isStatic();
+        $program_flags = getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS') . " {$config['ldflags']}";
+        if ($static) {
+            $program_flags .= ' -all-static';
+        }
+        $program_flags .= ' ' . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM');
+        if (SystemTarget::getTargetOS() === 'Linux') {
+            // A trailing -pie would override -no-pie from either global or PHP-specific flags.
+            if (!preg_match('/(?:^|\s)-no-pie(?:\s|$)/', $program_flags)) {
+                $program_flags .= ' -pie';
+            }
+            if ($static && SystemTarget::getLibc() === 'musl') {
+                // Static musl cannot dlopen extensions. Hide the symbols libtool exports with -export-dynamic.
+                // Zig forwards -T for executables. INSERT preserves GNU ld's default section layout.
+                $script = $this->getLibDir() . '/php-static.ld';
+                FileSystem::writeFile($script, "VERSION { { local: *; }; }\nSECTIONS {} INSERT AFTER .text;\n");
+                $program_flags .= " -Wl,-T,{$script}";
+            }
         }
 
         // Append SPC_EXTRA_LIBS to libs for dynamic linking support (e.g., X11)

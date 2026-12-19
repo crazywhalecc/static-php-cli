@@ -20,44 +20,19 @@ use StaticPHP\Util\FileSystem;
  */
 class PhpUnixLinkTest extends TestCase
 {
-    public function testOnlyStaticMuslDropsExecutableExports(): void
+    public function testProgramFlagsControlPieAndLimitExportsOnlyOnStaticMusl(): void
     {
-        if (PHP_OS_FAMILY !== 'Linux') {
-            $this->markTestSkipped('Requires Linux sed.');
-        }
-
         $dir = sys_get_temp_dir() . '/spc-php-link-' . bin2hex(random_bytes(4));
-        mkdir($dir);
-        $package = $this->createMock(TargetPackage::class);
-        $package->method('getSourceDir')->willReturn($dir);
-        $php = new class {
-            use unix;
-        };
-        $rules = '';
-        foreach (['CLI', 'CGI', 'FPM', 'MICRO'] as $sapi) {
-            $rules .= "BUILD_{$sapi} = \$(LIBTOOL) --mode=link \$(CC) -export-dynamic \$(EXTRA_LDFLAGS_PROGRAM)\n";
-        }
-        $module = "\t\$(LIBTOOL) --mode=link \$(CC) -shared -export-dynamic -module\n";
-        $target = getenv('SPC_TARGET');
-        try {
-            foreach (['x86_64-linux-musl', 'x86_64-linux-musl -dynamic', 'x86_64-linux-gnu', 'aarch64-macos'] as $triple) {
-                putenv("SPC_TARGET={$triple}");
-                file_put_contents("{$dir}/Makefile", $rules . $module);
-                $php->tryPatchMakefileUnix($package, new ZigToolchain());
-                $expected = $triple === 'x86_64-linux-musl' ? str_replace(' -export-dynamic', '', $rules) : $rules;
-                $this->assertSame($expected . $module, file_get_contents("{$dir}/Makefile"), $triple);
-            }
-        } finally {
-            $target === false ? putenv('SPC_TARGET') : putenv("SPC_TARGET={$target}");
-            FileSystem::removeDir($dir);
-        }
-    }
-
-    public function testProgramFlagsPreservePieUnlessExplicitlyDisabled(): void
-    {
-        $php = new class {
+        $php = new class($dir) {
             use unix {
                 makeVars as public;
+            }
+
+            public function __construct(private string $dir) {}
+
+            public function getLibDir(): string
+            {
+                return $this->dir;
             }
         };
         $installer = $this->createMock(PackageInstaller::class);
@@ -78,28 +53,36 @@ class PhpUnixLinkTest extends TestCase
             putenv('SPC_DEFAULT_LDFLAGS=-Wl,--gc-sections');
             putenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS=-Wl,-z,now');
             $default = $php->makeVars($installer);
-            $this->assertStringContainsString('-all-static -pie', $default['EXTRA_LDFLAGS_PROGRAM']);
+            $script = "{$dir}/php-static.ld";
+            $this->assertStringContainsString("-all-static -pie -Wl,-T,{$script}", $default['EXTRA_LDFLAGS_PROGRAM']);
+            $this->assertStringNotContainsString($script, $default['EXTRA_LDFLAGS']);
+            $this->assertStringContainsString('local: *;', file_get_contents($script));
 
             putenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM=-Wl,-s -no-pie');
             $vars = $php->makeVars($installer);
             $this->assertSame($default['EXTRA_LDFLAGS'], $vars['EXTRA_LDFLAGS']);
-            $this->assertSame('-Wl,-z,now ' . $vars['EXTRA_LDFLAGS'] . ' -all-static -Wl,-s -no-pie', $vars['EXTRA_LDFLAGS_PROGRAM']);
+            $this->assertSame('-Wl,-z,now ' . $vars['EXTRA_LDFLAGS'] . " -all-static -Wl,-s -no-pie -Wl,-T,{$script}", $vars['EXTRA_LDFLAGS_PROGRAM']);
 
             putenv('SPC_DEFAULT_LDFLAGS=-no-pie');
             putenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM=-Wl,-s');
             $global = $php->makeVars($installer);
             $this->assertStringContainsString('-no-pie', $global['EXTRA_LDFLAGS']);
-            $this->assertSame('-Wl,-z,now ' . $global['EXTRA_LDFLAGS'] . ' -all-static -Wl,-s', $global['EXTRA_LDFLAGS_PROGRAM']);
+            $this->assertSame('-Wl,-z,now ' . $global['EXTRA_LDFLAGS'] . " -all-static -Wl,-s -Wl,-T,{$script}", $global['EXTRA_LDFLAGS_PROGRAM']);
 
-            putenv('SPC_TARGET=x86_64-linux-musl -dynamic');
             putenv('SPC_DEFAULT_LDFLAGS=-Wl,--gc-sections');
-            $this->assertSame('-Wl,-z,now ' . $vars['EXTRA_LDFLAGS'] . ' -Wl,-s -pie', $php->makeVars($installer)['EXTRA_LDFLAGS_PROGRAM']);
+            foreach (['x86_64-linux-musl -dynamic', 'x86_64-linux-gnu'] as $target) {
+                putenv("SPC_TARGET={$target}");
+                $this->assertSame('-Wl,-z,now ' . $vars['EXTRA_LDFLAGS'] . ' -Wl,-s -pie', $php->makeVars($installer)['EXTRA_LDFLAGS_PROGRAM']);
+            }
+            putenv('SPC_TARGET=aarch64-macos');
+            $this->assertSame('-Wl,-z,now ' . $vars['EXTRA_LDFLAGS'] . ' -Wl,-s', $php->makeVars($installer)['EXTRA_LDFLAGS_PROGRAM']);
         } finally {
             $configs->setValue(null, $savedConfigs);
             foreach ($saved as $name => $value) {
                 $value === false ? putenv($name) : putenv("{$name}={$value}");
             }
             ApplicationContext::reset();
+            FileSystem::removeDir($dir);
         }
     }
 }

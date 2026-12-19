@@ -49,26 +49,3 @@ SPC_CONCURRENCY=4
 [linux]
 SPC_DEFAULT_CFLAGS="-O3"
 ```
-
-## 构建体积更小的 Linux 静态 CLI
-
-全静态 musl 可执行文件会自动跳过动态符号导出。Linux 构建仍默认使用 `-O3` 并生成位置无关可执行文件（PIE）。
-
-使用默认的 Zig 工具链时，可用 `-Oz` 优先优化体积，或用 `-Os` 进行较温和的优化。请在干净的构建目录中运行命令，让依赖库也使用新的参数。
-
-`SPC_DEFAULT_CFLAGS` 会替换整组默认参数。请保留 `-ffunction-sections -fdata-sections`，让链接器能够移除未使用的代码和数据。以下示例还允许编译器省略帧指针。
-
-```shell
-SPC_DEFAULT_CFLAGS="-fPIC -Oz -pipe -fno-plt -fno-semantic-interposition -fstack-clash-protection -ffunction-sections -fdata-sections -Wno-unused-command-line-argument" \
-spc build:php "session,mysqli,mysqlnd,openssl,pgsql,sqlite3,zlib" --build-cli
-```
-
-以上命令保留了 PIE。添加 `-no-pie` 可去掉静态 PIE 的重定位表，同时也会关闭主程序的地址空间布局随机化保护。
-
-- 如需将 `-no-pie` 同时传给依赖库和 PHP，请将其加入 `SPC_DEFAULT_LDFLAGS`。单独设置 `SPC_DEFAULT_LDFLAGS="-no-pie"` 会替换全部默认链接参数。如需保留 Linux 的其他默认参数，请在构建前执行以下命令。
-
-  ```shell
-  export SPC_DEFAULT_LDFLAGS="-Wl,-z,relro -Wl,--as-needed -Wl,-z,now -Wl,-z,noexecstack -Wl,--gc-sections -no-pie"
-  ```
-
-- 如需仅对 CLI、CGI、FPM 和 micro 可执行文件禁用 PIE，请设置 `SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM="-no-pie"`。
