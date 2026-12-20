@@ -271,11 +271,8 @@ trait unix
         // Respect per-SAPI build hooks and the temporary static readline patch around CLI.
         $separate = array_any(array_slice($programs, 1), self::hasBeforeMakeHook(...))
             || (isset($programs['cli']) && $installer->isPackageResolved('ext-readline') && ApplicationContext::get(ToolchainInterface::class)->isStatic());
-        if ($embed && $targets && !$separate && !$micro && !self::hasBeforeMakeHook('makeEmbedForUnix')) {
-            $makefile = FileSystem::readFile($package->getSourceDir() . '/Makefile');
-            if (preg_match('/^OVERALL_TARGET[ \t]*=[ \t]*(libphp\d*\.(?:la|dylib))[ \t]*$/m', $makefile, $match)) {
-                $targets['embed'] = $match[1];
-            }
+        if ($targets && $embed && !$micro && !$separate && !self::hasBeforeMakeHook('makeEmbedForUnix')) {
+            $targets[] = 'spc-embed';
         }
 
         // The first selected stage runs make. Each stage still deploys its own output.
@@ -324,15 +321,7 @@ trait unix
     #[PatchDescription('Patch phar extension for micro SAPI to support compressed phar')]
     public function makeMicroForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
     {
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make micro'));
-        // apply --with-micro-fake-cli option
-        $vars = $this->makeVars($installer);
-        $vars['EXTRA_CFLAGS'] .= $package->getBuildOption('with-micro-fake-cli', false) ? ' -DPHP_MICRO_FAKE_CLI' : '';
-        $makeArgs = $this->makeVarsToArgs($vars);
-        // build
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$builder->concurrency} {$makeArgs} micro");
+        $this->makeProgramTargets($package, $installer, $builder, ['micro']);
 
         $dst = BUILD_BIN_PATH . '/micro.sfx';
         $builder->deployBinary($package->getSourceDir() . '/sapi/micro/micro.sfx', $dst);
@@ -909,19 +898,25 @@ trait unix
         $goals = implode(' ', $targets);
         InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow("make {$goals}"));
         $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
+        if ($targets === ['micro'] && $package->getBuildOption('with-micro-fake-cli', false)) {
+            $vars['EXTRA_CFLAGS'] = trim(($vars['EXTRA_CFLAGS'] ?? '') . ' -DPHP_MICRO_FAKE_CLI');
+        }
+        $makeArgs = UnixUtil::makeEnvVarString(array_filter($vars, static fn ($value) => trim($value) !== ''));
         $shell = shell()->cd($package->getSourceDir());
-        if (isset($targets['embed'])) {
-            // Capture the program overrides before reading PHP's Makefile. libphp needs
-            // configure's own EXTRA_LIBS and EXTRA_LDFLAGS (including -avoid-version).
-            $rules = [];
-            foreach (array_keys($vars) as $key) {
-                $rules[] = escapeshellarg('cli cgi fpm: ' . $key . ' := $(' . $key . ')');
-            }
-            $shell->exec("printf '%s\\n' " . implode(' ', $rules) . " | {$makeArgs} make -j{$builder->concurrency} -f - -f Makefile {$goals}");
+        if (!in_array('spc-embed', $targets, true)) {
+            $shell->setEnv($vars)->exec("make -j{$builder->concurrency} {$makeArgs} {$goals}");
             return;
         }
-        $shell->setEnv($vars)->exec("make -j{$builder->concurrency} {$makeArgs} {$goals}");
+
+        // Capture the program overrides before PHP defines libphp's own linker flags.
+        $rules = [];
+        foreach (array_keys($vars) as $key) {
+            $rules[] = 'cli cgi fpm: ' . $key . ' := $(' . $key . ')';
+        }
+        $rules[] = 'include Makefile';
+        $rules[] = 'spc-embed: $(OVERALL_TARGET)';
+        $input = implode(' ', array_map(escapeshellarg(...), $rules));
+        $shell->exec("printf '%s\\n' {$input} | {$makeArgs} make -j{$builder->concurrency} -f - {$goals}");
     }
 
     /**
@@ -950,20 +945,5 @@ trait unix
             'EXTRA_LDFLAGS' => $config['ldflags'],
             'EXTRA_LIBS' => $libs,
         ]);
-    }
-
-    /**
-     * Convert make variables array to command line argument string.
-     * This is needed because make command line arguments have higher priority than environment variables.
-     */
-    private function makeVarsToArgs(array $vars): string
-    {
-        $args = [];
-        foreach ($vars as $key => $value) {
-            if (trim($value) !== '') {
-                $args[] = $key . '=' . escapeshellarg($value);
-            }
-        }
-        return implode(' ', $args);
     }
 }

@@ -33,15 +33,18 @@ class PhpSapiBuildTest extends TestCase
         mkdir($this->dir, 0700);
         file_put_contents($this->dir . '/Makefile', <<<'MAKE'
 EXTENSION_DIR = /modules
-OVERALL_TARGET = libphp.la
+OVERALL_TARGET = libphp$(PHP_MAJOR).la
 EXTRA_LDFLAGS = -avoid-version -module
 EXTRA_LIBS = -lconfigured
 $(shell echo $(MAKECMDGOALS) >> invocations)
 cli cgi fpm: %: bin-%
 bin-cli bin-cgi bin-fpm: core.lo
-libphp.la: core.lo embed.lo
-bin-cli bin-cgi bin-fpm libphp.la:
+libphp$(PHP_MAJOR).la: core.lo embed.lo
+bin-cli bin-cgi bin-fpm libphp$(PHP_MAJOR).la:
 	@echo $(EXTRA_LDFLAGS) $(EXTRA_LIBS) >> $@
+	@echo $(MAKECMDGOALS) > $@.goals
+micro:
+	@echo $(EXTRA_CFLAGS) > $@
 %.lo:
 	@echo $(EXTRA_CFLAGS) >> $@
 install-sapi: $(OVERALL_TARGET)
@@ -62,7 +65,7 @@ MAKE);
     public function testOneMakeBuildsAllSapisWithTheirOwnLinkFlags(): void
     {
         $calls = $this->build(['cli', 'cgi', 'fpm', 'embed']);
-        self::assertSame(['clean', 'cli cgi fpm libphp.la', 'install-sapi install-modules install-build install-headers install-programs'], $calls);
+        self::assertSame(['clean', 'cli cgi fpm spc-embed', 'install-sapi install-modules install-build install-headers install-programs'], $calls);
         foreach (['core.lo', 'embed.lo', 'module.lo'] as $object) {
             self::assertSame("-O2\n", file_get_contents($this->dir . '/' . $object));
         }
@@ -75,8 +78,20 @@ MAKE);
     public function testVersionedEmbedTargetWithoutCli(): void
     {
         $makefile = $this->dir . '/Makefile';
-        file_put_contents($makefile, str_replace('libphp.la', 'libphp7.la', file_get_contents($makefile)));
-        self::assertSame('fpm libphp7.la', $this->build(['fpm', 'embed'])[1]);
+        file_put_contents($makefile, "PHP_MAJOR = 7\n" . file_get_contents($makefile));
+        $this->build(['fpm', 'embed']);
+        self::assertSame("fpm spc-embed\n", file_get_contents($this->dir . '/libphp7.la.goals'));
+    }
+
+    public function testMicroKeepsItsOwnFlagsAndRunsBeforeEmbed(): void
+    {
+        mkdir($this->dir . '/sapi/micro', 0700, true);
+        touch($this->dir . '/sapi/micro/php_micro_fileinfo.c');
+        FileSystem::replaceFileStr($this->dir . '/Makefile', 'OVERALL_TARGET = libphp$(PHP_MAJOR).la', 'OVERALL_TARGET =');
+        $calls = $this->build(['cli', 'micro', 'embed']);
+        self::assertSame(['clean', 'cli', 'micro', 'install-sapi install-modules install-build install-headers install-programs'], $calls);
+        self::assertSame("-O2 -DPHP_MICRO_FAKE_CLI\n", file_get_contents($this->dir . '/micro'));
+        self::assertSame("-O2\n", file_get_contents($this->dir . '/embed.lo'));
     }
 
     public function testOnlySelectedExecutablesAreBuilt(): void
@@ -115,7 +130,7 @@ MAKE);
         $installer->method('getResolvedPackages')->willReturn([$extension]);
         ApplicationContext::set(PackageInstaller::class, $installer);
         ApplicationContext::set(ToolchainInterface::class, $this->createMock(ToolchainInterface::class));
-        $builder = $this->getMockBuilder(PackageBuilder::class)->onlyMethods(['deployBinary'])->getMock();
+        $builder = $this->getMockBuilder(PackageBuilder::class)->setConstructorArgs([['with-micro-fake-cli' => true]])->onlyMethods(['deployBinary'])->getMock();
         $builder->expects(self::exactly($bootstrap ? 0 : count(array_diff($sapis, ['embed']))))->method('deployBinary');
         $target = new class {
             use unix;
@@ -125,7 +140,7 @@ MAKE);
                 return ['EXTRA_CFLAGS' => '-O2', 'EXTRA_LDFLAGS' => '-Wl,-z,now', 'EXTRA_LIBS' => '-lprogram'];
             }
         };
-        foreach (['makeCliForUnix', 'makeCgiForUnix', 'makeFpmForUnix', 'makeEmbedForUnix'] as $stage) {
+        foreach (['makeCliForUnix', 'makeCgiForUnix', 'makeFpmForUnix', 'makeMicroForUnix', 'makeEmbedForUnix'] as $stage) {
             $package->addStage($stage, [$target, $stage]);
         }
         $package->addStage('patchUnixEmbedScripts', static function (): void {});
