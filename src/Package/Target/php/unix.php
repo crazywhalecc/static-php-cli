@@ -270,6 +270,7 @@ trait unix
 
         // Respect per-SAPI build hooks and the temporary static readline patch around CLI.
         $separate = array_any(array_slice($programs, 1), self::hasBeforeMakeHook(...))
+            || array_any($programs, static fn ($stage) => PackageLoader::getAfterStageCallbacks('php', $stage) !== [])
             || (isset($programs['cli']) && $installer->isPackageResolved('ext-readline') && ApplicationContext::get(ToolchainInterface::class)->isStatic());
         if ($targets && $embed && !$micro && !$separate && !self::hasBeforeMakeHook('makeEmbedForUnix')) {
             $targets[] = 'spc-embed';
