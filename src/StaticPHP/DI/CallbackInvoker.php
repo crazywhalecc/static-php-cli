@@ -34,11 +34,13 @@ readonly class CallbackInvoker
      *
      * @param callable $callback The callback to invoke
      * @param array    $context  Context parameters (type => value or name => value)
+     * @param bool     $skipped  Set to true when the callback was skipped with spc_skip_if()/spc_skip_unless()
      *
      * @return mixed The return value of the callback
      */
-    public function invoke(callable $callback, array $context = []): mixed
+    public function invoke(callable $callback, array $context = [], bool &$skipped = false): mixed
     {
+        $skipped = false;
         // Expand context to include all parent classes and interfaces for objects
         $context = $this->expandContextHierarchy($context);
 
@@ -97,6 +99,7 @@ readonly class CallbackInvoker
             return $callback(...$args);
         } catch (SkipException $e) {
             logger()->debug("Skipped invocation: {$e->getMessage()}");
+            $skipped = true;
             return null;
         }
     }

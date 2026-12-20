@@ -21,6 +21,7 @@ class imap
     #[PatchDescription('Patch imap build system for Linux and macOS compatibility')]
     public function patchBeforeBuild(LibraryPackage $lib): void
     {
+        spc_skip_unless(in_array(SystemTarget::getTargetOS(), ['Linux', 'Darwin'], true), 'This patch is only for Linux and macOS builds.');
         if (SystemTarget::getTargetOS() === 'Linux') {
             $cc = getenv('CC') ?: 'gcc';
             // FileSystem::replaceFileStr($lib->getSourceDir() . '/Makefile', '-DMAC_OSX_KLUDGE=1', '');

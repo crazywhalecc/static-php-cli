@@ -27,13 +27,12 @@ class ncurses
         // on stdout (not stderr), and that line ends up as invalid C in the
         // generated source. Filter it out of the pipe before sed sees it.
         $mklibGen = $lib->getSourceDir() . '/ncurses/base/MKlib_gen.sh';
-        if (is_file($mklibGen) && !str_contains((string) file_get_contents($mklibGen), "| grep -v ' generated")) {
-            FileSystem::replaceFileStr(
-                $mklibGen,
-                '$preprocessor $TMP 2>/dev/null \\',
-                "\$preprocessor \$TMP 2>/dev/null \\\n| grep -v ' generated\\.\$' \\",
-            );
-        }
+        spc_skip_unless(is_file($mklibGen) && !str_contains((string) file_get_contents($mklibGen), "| grep -v ' generated"), 'MKlib_gen.sh is missing or already patched.');
+        FileSystem::replaceFileStr(
+            $mklibGen,
+            '$preprocessor $TMP 2>/dev/null \\',
+            "\$preprocessor \$TMP 2>/dev/null \\\n| grep -v ' generated\\.\$' \\",
+        );
     }
 
     #[BuildFor('Darwin')]

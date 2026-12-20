@@ -34,13 +34,13 @@ class imagick extends PhpExtensionPackage
 
     #[BeforeStage('php', [php::class, 'buildconfForWindows'], 'ext-imagick')]
     #[PatchDescription('Add the Win32 system libraries the static ImageMagick stack needs')]
-    public function patchConfigW32ForWindows(): void
+    public function patchConfigW32ForWindows(): bool
     {
         $config = $this->getBuildDir() . '/config.w32';
 
         // Idempotency guard (the source dir may be patched in place and reused across builds).
         if (str_contains(FileSystem::readFile($config), 'LIBS_IMAGICK')) {
-            return;
+            return false;
         }
 
         // The static ImageMagick stack needs several Win32 system libraries (GDI/GDI+, WIC, urlmon, ...)
@@ -53,5 +53,6 @@ class imagick extends PhpExtensionPackage
             'ADD_FLAG("LIBS_IMAGICK", "gdi32.lib gdiplus.lib urlmon.lib msimg32.lib oleaut32.lib windowscodecs.lib iphlpapi.lib");' . "\n\t\t" .
             "AC_DEFINE('HAVE_IMAGICK', 1);"
         );
+        return true;
     }
 }
