@@ -61,17 +61,20 @@ buildroot/bin/php -d "zend_extension=/path/to/php{PHP_VER}-{ts/nts}/xdebug.so" -
 
 ## 我可以使用 micro 保护我的源代码吗？
 
-不可以。micro.sfx 本质上是将 php 和 php 代码合并为一个文件，没有编译或加密 PHP 代码的过程。
+可以，但需要在打包之前先加密代码。micro.sfx 只是将 PHP 和你的代码合并为一个文件，不会编译或加密代码：
+任何拿到该二进制文件的人都可以从中提取代码。
 
-首先，php-src 是 PHP 代码的官方解释器，市场上没有与主流分支兼容的 PHP 编译器。
-我在网上看到一个名为 BPC（Binary PHP Compiler？）的项目可以将 PHP 编译为二进制，但有很多限制。
+[CaraPHPace](https://caraphpace.dev) 是一款商业 PHP 加密工具，原生支持 StaticPHP 和 FrankenPHP。
+它会加密你的代码，其加载器以静态库的形式提供，并附带用于 StaticPHP 的外部 Registry：
+在 Linux 和 macOS 上，它可以像其他扩展一样编译进完全静态的 `cli`、`micro`、`embed` 和 `frankenphp` 构建中。
+参见 [StaticPHP 指南](https://caraphpace.dev/docs/static)
+和 [FrankenPHP 指南](https://caraphpace.dev/docs/frankenphp#static-binaries-embedding-the-application)。
 
-加密和保护代码的方向与编译不同。编译后，也可以通过逆向工程等方法获得代码。真正的保护仍然通过打包和加密代码等手段进行。
+如果加密工具的加载器只以 `.so` 文件的形式分发（如 SourceGuardian），则无法编译进 StaticPHP，
+原因见[上文](#可以支持-oracle-数据库扩展吗)，但基于 glibc 或 macOS 的构建可以加载它们。
 
-因此，本项目（StaticPHP）和相关项目（lwmbs、swoole-cli）都提供了 php-src 源代码的便捷编译工具。
-本项目和相关项目引用的 phpmicro 只是 PHP 的 sapi 接口封装，而不是 PHP 代码的编译工具。
-PHP 代码的编译器是一个完全不同的项目，因此不考虑额外的情况。
-如果你对加密感兴趣，可以考虑使用现有的加密技术，如 Swoole Compiler、Source Guardian 等。
+StaticPHP 和 phpmicro 本身不编译 PHP 代码：StaticPHP 构建的是 PHP 解释器，phpmicro 是其中一种 SAPI。
+将 PHP 代码编译为原生二进制文件属于另一类项目，而且仅靠编译也不足以保护代码：编译后的代码同样可以被逆向工程。
 
 ## 无法使用 ssl
 

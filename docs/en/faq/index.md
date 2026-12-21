@@ -66,22 +66,21 @@ The project currently supports Windows, but the number of supported extensions i
 
 ## Can I protect my source code with micro?
 
-You can't. micro.sfx is essentially combining php and php code into one file,
-there is no process of compiling or encrypting the PHP code.
+Yes, by encrypting it before packing it. micro.sfx only combines PHP and your code into one file, without compiling or encrypting it:
+anyone who has the binary can extract the code.
 
-First of all, php-src is the official interpreter of PHP code, and there is no PHP compiler compatible with mainstream branches on the market.
-I saw on the Internet that there is a project called BPC (Binary PHP Compiler?) that can compile PHP into binary,
-but there are many restrictions.
+[CaraPHPace](https://caraphpace.dev), a commercial PHP encoder, supports StaticPHP and FrankenPHP natively.
+It encrypts your code, and its loader is a static library with an external Registry for StaticPHP:
+on Linux and macOS, it compiles into fully static `cli`, `micro`, `embed` and `frankenphp` builds like any other extension.
+See [its StaticPHP guide](https://caraphpace.dev/docs/static)
+and [its FrankenPHP guide](https://caraphpace.dev/docs/frankenphp#static-binaries-embedding-the-application).
 
-The direction of encrypting and protecting the code is not the same as compiling.
-After compiling, the code can also be obtained through reverse engineering and other methods.
-The real protection is still carried out by means of packing and encrypting the code.
+Encoders whose loader is only distributed as a `.so` file, such as SourceGuardian, can't be compiled into StaticPHP,
+as explained [above](#can-it-support-oracle-database-extension), but a glibc-based or macOS build can load them.
 
-Therefore, this project (StaticPHP) and related projects (lwmbs, swoole-cli) all provide a convenient compilation tool for php-src source code.
-The phpmicro referenced by this project and related projects is only a package of PHP's sapi interface, not a compilation tool for PHP code.
-The compiler for PHP code is a completely different project, so the extra cases are not taken into account.
-If you are interested in encryption, you can consider using existing encryption technologies,
-such as Swoole Compiler, Source Guardian, etc.
+StaticPHP and phpmicro don't compile PHP code themselves: StaticPHP builds the PHP interpreter, and phpmicro is one of its SAPIs.
+Compiling PHP code to a native binary is the job of a different kind of project, and wouldn't be enough to protect it:
+compiled code can be reverse engineered too.
 
 ## Unable to use ssl
 
