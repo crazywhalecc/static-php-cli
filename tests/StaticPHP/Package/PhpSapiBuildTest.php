@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\StaticPHP\Package;
 
+use Package\Library\libacl;
 use Package\Target\php\unix;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -13,7 +14,9 @@ use StaticPHP\Package\PackageBuilder;
 use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Package\PhpExtensionPackage;
 use StaticPHP\Package\TargetPackage;
+use StaticPHP\Registry\PackageLoader;
 use StaticPHP\Runtime\SystemTarget;
+use StaticPHP\Toolchain\Interface\ToolchainInterface;
 use StaticPHP\Util\FileSystem;
 use StaticPHP\Util\Pgo\PgoContext;
 
@@ -72,6 +75,38 @@ MAKE);
     {
         if (isset($this->dir)) {
             FileSystem::removeDir($this->dir);
+        }
+    }
+
+    public function testSharedProgramFlagsAndFpmOnlyAcl(): void
+    {
+        $installer = new PackageInstaller(['with-shared-libs' => true, 'no-tracker' => true]);
+        putenv('SPC_DEFAULT_LDFLAGS=-Wl,--as-needed -Wl,-z,now');
+        putenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM=-Wl,-z,stack-size=0x80000');
+        $php = $this->createStub(TargetPackage::class);
+        $php->method('getSourceDir')->willReturn($this->dir);
+        $packages = ['php' => $php];
+        foreach (['php-fpm', 'php-cli', 'php-embed', 'libacl', 'attr'] as $name) {
+            $packages[$name] = PackageLoader::getPackage($name);
+        }
+        (new \ReflectionProperty(PackageInstaller::class, 'packages'))->setValue($installer, $packages);
+        ApplicationContext::set(ToolchainInterface::class, $this->createStub(ToolchainInterface::class));
+        $target = new class {
+            use unix { makeVars as public; }
+        };
+        $vars = $target->makeVars($installer);
+        foreach (['-Wl,--as-needed', '-Wl,-z,now', '-L' . BUILD_LIB_PATH, '-Wl,-z,stack-size=0x80000'] as $flag) {
+            self::assertStringContainsString($flag, $vars['EXTRA_LDFLAGS_PROGRAM']);
+        }
+        self::assertStringNotContainsString('-lacl', $vars['EXTRA_LIBS']);
+        self::assertStringNotContainsString('-lattr', $vars['EXTRA_LIBS']);
+
+        foreach (['-lrt', '-lrt -lacl'] as $libs) {
+            file_put_contents($this->dir . '/Makefile', "FPM_EXTRA_LIBS = {$libs}\nprint:\n\t@echo $(FPM_EXTRA_LIBS)\n");
+            $hook = new libacl();
+            $hook->patchBeforeMakePhpUnix($installer);
+            $hook->patchBeforeMakePhpUnix($installer);
+            self::assertSame("-lrt -lacl\n", shell_exec('make -s -C ' . escapeshellarg($this->dir) . ' print'));
         }
     }
 

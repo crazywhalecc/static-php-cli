@@ -50,6 +50,10 @@ class SPCConfigUtil
                 }
             }
             foreach ($installer->getResolvedPackages(TargetPackage::class) as $target) {
+                // Shared FPM dependencies belong in FPM_EXTRA_LIBS, outside the common PHP link.
+                if (SharedLibraryUtil::enabled() && $target->getName() === 'php-fpm') {
+                    continue;
+                }
                 if ($target->isVirtualTarget()) {
                     $php_extras[] = $target->getName();
                 }
