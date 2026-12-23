@@ -9,6 +9,8 @@ sqlite:
     metadata:
       license-files: ['@/sqlite.txt']
       license: Unlicense
+  suggests@unix:
+    - icu
   headers:
     - sqlite3.h
     - sqlite3ext.h
