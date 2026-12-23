@@ -20,13 +20,10 @@ class sqlite
     public function buildUnix(LibraryPackage $lib): void
     {
         UnixAutoconfExecutor::create($lib)
-            ->appendEnv([
-                'CFLAGS' => '-DSQLITE_ENABLE_COLUMN_METADATA=1',
-            ])
             // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
             ->removeConfigureArgs('--with-pic', '--enable-pic')
             // Let autosetup detect and record the libraries needed to link SQLite.
-            ->configure('--enable-fts3 --enable-fts4 --enable-fts5 --enable-rtree LIBS=')
+            ->configure('--enable-all --enable-fts3 --enable-rbu --enable-column-metadata LIBS=')
             ->make();
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
