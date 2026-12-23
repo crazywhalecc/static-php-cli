@@ -27,7 +27,7 @@ class sqlite
             $executor->addConfigureArgs('--soname=legacy');
         }
         // Let autosetup discover the link dependencies it records for SQLite consumers.
-        $executor->configure('LIBS=')
+        $executor->configure('--enable-fts3 --enable-fts4 --enable-fts5 --enable-rtree LIBS=')
             ->make('libsqlite3.a', 'install-lib install-dll install-headers install-pc');
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
