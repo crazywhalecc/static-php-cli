@@ -8,6 +8,7 @@ use StaticPHP\Attribute\Package\BuildFor;
 use StaticPHP\Attribute\Package\Library;
 use StaticPHP\Attribute\Package\PatchBeforeBuild;
 use StaticPHP\Package\LibraryPackage;
+use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Runtime\Executor\UnixAutoconfExecutor;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Util\FileSystem;
@@ -17,13 +18,16 @@ class sqlite
 {
     #[BuildFor('Darwin')]
     #[BuildFor('Linux')]
-    public function buildUnix(LibraryPackage $lib): void
+    public function buildUnix(LibraryPackage $lib, PackageInstaller $installer): void
     {
-        UnixAutoconfExecutor::create($lib)
+        $executor = UnixAutoconfExecutor::create($lib)
             // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
-            ->removeConfigureArgs('--with-pic', '--enable-pic')
-            // Let autosetup detect and record the libraries needed to link SQLite.
-            ->configure('--enable-all --enable-fts3 --enable-rbu --enable-column-metadata LIBS=')
+            ->removeConfigureArgs('--with-pic', '--enable-pic');
+        if ($installer->isPackageResolved('icu')) {
+            $executor->addConfigureArgs('--with-icu-config=pkg-config', '--enable-icu-collations');
+        }
+        // Let autosetup detect and record the libraries needed to link SQLite.
+        $executor->configure('--enable-all --enable-fts3 --enable-rbu --enable-column-metadata LIBS=')
             ->make();
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
