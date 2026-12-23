@@ -26,7 +26,7 @@ class sqlite
             // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
             ->removeConfigureArgs('--with-pic', '--enable-pic')
             // Let autosetup detect and record the libraries needed to link SQLite.
-            ->configure('LIBS=')
+            ->configure('--enable-fts3 --enable-fts4 --enable-fts5 --enable-rtree LIBS=')
             ->make();
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
