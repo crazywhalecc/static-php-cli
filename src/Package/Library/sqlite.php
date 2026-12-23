@@ -13,6 +13,7 @@ use StaticPHP\Runtime\Executor\UnixAutoconfExecutor;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Util\FileSystem;
 use StaticPHP\Util\SharedLibraryUtil;
+use StaticPHP\Util\SPCConfigUtil;
 
 #[Library('sqlite')]
 class sqlite
@@ -28,7 +29,9 @@ class sqlite
             $executor->addConfigureArgs('--soname=legacy');
         }
         if ($installer->isPackageResolved('icu')) {
-            $executor->addConfigureArgs('--with-icu-config=pkg-config', '--enable-icu-collations');
+            // Record the target C++ runtime for consumers linking static ICU.
+            $deps = new SPCConfigUtil()->getPackageDepsConfig($lib->getName(), array_keys($installer->getResolvedPackages()));
+            $executor->addConfigureArgs('--with-icu-ldflags=' . escapeshellarg($deps['libs']), '--enable-icu-collations');
         }
         // Let autosetup discover the link dependencies it records for SQLite consumers.
         $executor->configure('--enable-all --enable-fts3 --enable-rbu --enable-column-metadata LIBS=')
