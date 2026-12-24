@@ -66,22 +66,45 @@ The project currently supports Windows, but the number of supported extensions i
 
 ## Can I protect my source code with micro?
 
-You can't. micro.sfx is essentially combining php and php code into one file,
-there is no process of compiling or encrypting the PHP code.
+Yes, with an external encoder. StaticPHP has no built-in encryption, and micro.sfx only combines PHP and your code into one file:
+anyone who has the binary can extract the code. Encrypt your code before packing it, and make the loader of the encoder,
+the extension that decrypts the code, available to PHP. There are two ways to do it.
 
-First of all, php-src is the official interpreter of PHP code, and there is no PHP compiler compatible with mainstream branches on the market.
-I saw on the Internet that there is a project called BPC (Binary PHP Compiler?) that can compile PHP into binary,
-but there are many restrictions.
+### Compile the loader into PHP
 
-The direction of encrypting and protecting the code is not the same as compiling.
-After compiling, the code can also be obtained through reverse engineering and other methods.
-The real protection is still carried out by means of packing and encrypting the code.
+This works with fully static builds, and your users still get a single file.
+The encoder must provide its loader as a static library or as source code.
 
-Therefore, this project (StaticPHP) and related projects (lwmbs, swoole-cli) all provide a convenient compilation tool for php-src source code.
-The phpmicro referenced by this project and related projects is only a package of PHP's sapi interface, not a compilation tool for PHP code.
-The compiler for PHP code is a completely different project, so the extra cases are not taken into account.
-If you are interested in encryption, you can consider using existing encryption technologies,
-such as Swoole Compiler, Source Guardian, etc.
+[CaraPHPace](https://caraphpace.dev), a commercial encoder, provides a static library for Linux and macOS
+and an external Registry that adds it to StaticPHP:
+
+```bash
+SPC_REGISTRIES=$PWD/caraphpace-spc/spc.registry.yml spc build:php "caraphpace,phar,tokenizer" --enable-zts --build-micro
+```
+
+It also works with the `cli`, `embed` and `frankenphp` SAPIs.
+See [its StaticPHP guide](https://caraphpace.dev/docs/static) for the complete steps.
+
+### Load the loader as a shared extension
+
+The loaders of other commercial encoders, such as SourceGuardian, are usually only distributed as `.so` or `.dll` files.
+They can't be compiled into StaticPHP, as explained [above](#can-it-support-oracle-database-extension),
+but builds that support [dynamic extension loading](../guide/sapi-reference#dynamic-extension-loading) can load them:
+macOS builds, and Linux builds targeting glibc. Default Linux builds (musl) and Windows builds can't.
+
+Use the loader built for your PHP version and thread-safety mode, and ship it next to your binary, for example on Linux:
+
+```bash
+SPC_TARGET=native-native-gnu.2.17 spc build:php "phar,tokenizer" --build-micro
+spc micro:combine your-encoded-app.phar --output=your-app -I "extension=/opt/your-app/loader.so"
+```
+
+The path must be absolute. Some loaders need `zend_extension` instead of `extension`: check the documentation of the encoder.
+With `cli` and `frankenphp`, set the same directive in `php.ini`.
+
+StaticPHP and phpmicro don't compile PHP code themselves: StaticPHP builds the PHP interpreter, and phpmicro is one of its SAPIs.
+Compiling PHP code to a native binary is the job of a different kind of project, and wouldn't be enough to protect it:
+compiled code can be reverse engineered too.
 
 ## Unable to use ssl
 

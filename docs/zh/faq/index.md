@@ -61,17 +61,41 @@ buildroot/bin/php -d "zend_extension=/path/to/php{PHP_VER}-{ts/nts}/xdebug.so" -
 
 ## 我可以使用 micro 保护我的源代码吗？
 
-不可以。micro.sfx 本质上是将 php 和 php 代码合并为一个文件，没有编译或加密 PHP 代码的过程。
+可以，但需要借助外部加密工具。StaticPHP 本身没有内置加密功能，micro.sfx 只是将 PHP 和你的代码合并为一个文件：
+任何拿到该二进制文件的人都可以从中提取代码。你需要在打包之前先加密代码，并让 PHP 能够使用加密工具的加载器（即负责解密代码的扩展）。
+有以下两种方式。
 
-首先，php-src 是 PHP 代码的官方解释器，市场上没有与主流分支兼容的 PHP 编译器。
-我在网上看到一个名为 BPC（Binary PHP Compiler？）的项目可以将 PHP 编译为二进制，但有很多限制。
+### 将加载器编译进 PHP
 
-加密和保护代码的方向与编译不同。编译后，也可以通过逆向工程等方法获得代码。真正的保护仍然通过打包和加密代码等手段进行。
+这种方式适用于完全静态的构建，最终用户拿到的仍然是单个文件。加密工具必须以静态库或源代码的形式提供其加载器。
 
-因此，本项目（StaticPHP）和相关项目（lwmbs、swoole-cli）都提供了 php-src 源代码的便捷编译工具。
-本项目和相关项目引用的 phpmicro 只是 PHP 的 sapi 接口封装，而不是 PHP 代码的编译工具。
-PHP 代码的编译器是一个完全不同的项目，因此不考虑额外的情况。
-如果你对加密感兴趣，可以考虑使用现有的加密技术，如 Swoole Compiler、Source Guardian 等。
+[CaraPHPace](https://caraphpace.dev) 是一款商业加密工具，它为 Linux 和 macOS 提供静态库，并提供用于将其加入 StaticPHP 的外部 Registry：
+
+```bash
+SPC_REGISTRIES=$PWD/caraphpace-spc/spc.registry.yml spc build:php "caraphpace,phar,tokenizer" --enable-zts --build-micro
+```
+
+它也适用于 `cli`、`embed` 和 `frankenphp` SAPI。完整步骤参见 [StaticPHP 指南](https://caraphpace.dev/docs/static)。
+
+### 以动态扩展的形式加载
+
+其他商业加密工具（如 SourceGuardian）通常只以 `.so` 或 `.dll` 文件的形式分发加载器。
+它们无法编译进 StaticPHP，原因见[上文](#可以支持-oracle-数据库扩展吗)，
+但支持[动态扩展加载](../guide/sapi-reference#动态扩展加载)的构建可以加载它们：
+即 macOS 构建，以及以 glibc 为目标的 Linux 构建。默认的 Linux 构建（musl）和 Windows 构建不支持。
+
+请使用与你的 PHP 版本和线程安全模式匹配的加载器，并将其与二进制文件一起分发，例如在 Linux 上：
+
+```bash
+SPC_TARGET=native-native-gnu.2.17 spc build:php "phar,tokenizer" --build-micro
+spc micro:combine your-encoded-app.phar --output=your-app -I "extension=/opt/your-app/loader.so"
+```
+
+路径必须是绝对路径。部分加载器需要使用 `zend_extension` 而不是 `extension`，请查阅加密工具的文档。
+对于 `cli` 和 `frankenphp`，请在 `php.ini` 中设置相同的指令。
+
+StaticPHP 和 phpmicro 本身不编译 PHP 代码：StaticPHP 构建的是 PHP 解释器，phpmicro 是其中一种 SAPI。
+将 PHP 代码编译为原生二进制文件属于另一类项目，而且仅靠编译也不足以保护代码：编译后的代码同样可以被逆向工程。
 
 ## 无法使用 ssl
 
