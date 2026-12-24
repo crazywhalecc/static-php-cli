@@ -8,25 +8,29 @@ use StaticPHP\Attribute\Package\BuildFor;
 use StaticPHP\Attribute\Package\Library;
 use StaticPHP\Attribute\Package\PatchBeforeBuild;
 use StaticPHP\Package\LibraryPackage;
+use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Runtime\Executor\UnixAutoconfExecutor;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Util\FileSystem;
+use StaticPHP\Util\SPCConfigUtil;
 
 #[Library('sqlite')]
 class sqlite
 {
     #[BuildFor('Darwin')]
     #[BuildFor('Linux')]
-    public function buildUnix(LibraryPackage $lib): void
+    public function buildUnix(LibraryPackage $lib, PackageInstaller $installer): void
     {
-        UnixAutoconfExecutor::create($lib)
-            ->appendEnv([
-                'CFLAGS' => '-DSQLITE_ENABLE_COLUMN_METADATA=1',
-            ])
+        $executor = UnixAutoconfExecutor::create($lib)
             // autosetup, SQLite's configure since 3.48, rejects these and builds PIC itself.
-            ->removeConfigureArgs('--with-pic', '--enable-pic')
-            // Let autosetup detect and record the libraries needed to link SQLite.
-            ->configure('LIBS=')
+            ->removeConfigureArgs('--with-pic', '--enable-pic');
+        if ($installer->isPackageResolved('icu')) {
+            // SQLite links its shell with the C compiler. Static ICU also needs the target C++ runtime.
+            $deps = new SPCConfigUtil()->getPackageDepsConfig($lib->getName(), array_keys($installer->getResolvedPackages()));
+            $executor->addConfigureArgs('--with-icu-ldflags=' . escapeshellarg($deps['libs']), '--enable-icu-collations');
+        }
+        // Let autosetup detect and record the libraries needed to link SQLite.
+        $executor->configure('--enable-all --enable-fts3 --enable-rbu --enable-column-metadata LIBS=')
             ->make();
         $lib->patchPkgconfPrefix(['sqlite3.pc']);
     }
