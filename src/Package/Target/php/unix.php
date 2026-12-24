@@ -18,6 +18,7 @@ use StaticPHP\Package\PackageBuilder;
 use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Package\PhpExtensionPackage;
 use StaticPHP\Package\TargetPackage;
+use StaticPHP\Registry\PackageLoader;
 use StaticPHP\Runtime\SystemTarget;
 use StaticPHP\Toolchain\Interface\ToolchainInterface;
 use StaticPHP\Toolchain\ZigToolchain;
@@ -263,36 +264,45 @@ trait unix
         shell()->cd($package->getSourceDir())->exec('make clean');
         $this->cleanLinkedExtensionBuildState($package->getSourceDir());
 
-        if ($bootstrap_cli || $installer->isPackageResolved('php-cli')) {
-            $package->runStage([self::class, 'makeCliForUnix'], ['deploy' => !$bootstrap_cli]);
-        }
         if ($bootstrap_cli) {
+            $package->runStage([self::class, 'makeCliForUnix'], ['deploy' => false]);
             return;
         }
-        if ($installer->isPackageResolved('php-cgi')) {
-            $package->runStage([self::class, 'makeCgiForUnix']);
+
+        $programs = array_filter([
+            'cli' => 'makeCliForUnix',
+            'cgi' => 'makeCgiForUnix',
+            'fpm' => 'makeFpmForUnix',
+        ], static fn ($sapi) => $installer->isPackageResolved('php-' . $sapi), ARRAY_FILTER_USE_KEY);
+        $micro = $installer->isPackageResolved('php-micro');
+        $embed = $installer->isPackageResolved('php-embed');
+        $targets = array_keys($programs);
+
+        // Respect per-SAPI build hooks and the temporary static readline patch around CLI.
+        $separate = array_any(array_slice($programs, 1), self::hasBeforeMakeHook(...))
+            || array_any($programs, static fn ($stage) => PackageLoader::getAfterStageCallbacks('php', $stage) !== [])
+            || (isset($programs['cli']) && $installer->isPackageResolved('ext-readline') && ApplicationContext::get(ToolchainInterface::class)->isStatic());
+        if ($targets && $embed && !$micro && !$separate && !self::hasBeforeMakeHook('makeEmbedForUnix')) {
+            $targets[] = 'spc-embed';
         }
-        if ($installer->isPackageResolved('php-fpm')) {
-            $package->runStage([self::class, 'makeFpmForUnix']);
+
+        // The first selected stage runs make. Each stage still deploys its own output.
+        foreach ($programs as $sapi => $stage) {
+            $package->runStage([self::class, $stage], ['targets' => $separate ? [$sapi] : $targets]);
+            $targets = [];
         }
-        if ($installer->isPackageResolved('php-micro')) {
+        if ($micro) {
             $package->runStage([self::class, 'makeMicroForUnix']);
         }
-        if ($installer->isPackageResolved('php-embed')) {
+        if ($embed) {
             $package->runStage([self::class, 'makeEmbedForUnix']);
         }
     }
 
     #[Stage]
-    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $deploy = true): void
+    public function makeCliForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, bool $deploy = true, array $targets = ['cli']): void
     {
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make cli'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} cli");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         if ($deploy) {
             $builder->deployBinary("{$package->getSourceDir()}/sapi/cli/php", BUILD_BIN_PATH . '/php');
@@ -301,30 +311,18 @@ trait unix
     }
 
     #[Stage]
-    public function makeCgiForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeCgiForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets = ['cgi']): void
     {
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make cgi'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} cgi");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         $builder->deployBinary("{$package->getSourceDir()}/sapi/cgi/php-cgi", BUILD_BIN_PATH . '/php-cgi');
         $package->setOutput('Binary path for cgi SAPI', BUILD_BIN_PATH . '/php-cgi');
     }
 
     #[Stage]
-    public function makeFpmForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
+    public function makeFpmForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets = ['fpm']): void
     {
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make fpm'));
-        $concurrency = $builder->concurrency;
-        $vars = $this->makeVars($installer);
-        $makeArgs = $this->makeVarsToArgs($vars);
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$concurrency} {$makeArgs} fpm");
+        $this->makeProgramTargets($package, $installer, $builder, $targets);
 
         $builder->deployBinary("{$package->getSourceDir()}/sapi/fpm/php-fpm", BUILD_BIN_PATH . '/php-fpm');
         $package->setOutput('Binary path for fpm SAPI', BUILD_BIN_PATH . '/php-fpm');
@@ -334,15 +332,7 @@ trait unix
     #[PatchDescription('Patch phar extension for micro SAPI to support compressed phar')]
     public function makeMicroForUnix(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder): void
     {
-        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow('make micro'));
-        // apply --with-micro-fake-cli option
-        $vars = $this->makeVars($installer);
-        $vars['EXTRA_CFLAGS'] .= $package->getBuildOption('with-micro-fake-cli', false) ? ' -DPHP_MICRO_FAKE_CLI' : '';
-        $makeArgs = $this->makeVarsToArgs($vars);
-        // build
-        shell()->cd($package->getSourceDir())
-            ->setEnv($vars)
-            ->exec("make -j{$builder->concurrency} {$makeArgs} micro");
+        $this->makeProgramTargets($package, $installer, $builder, ['micro']);
 
         $dst = BUILD_BIN_PATH . '/micro.sfx';
         $builder->deployBinary($package->getSourceDir() . '/sapi/micro/micro.sfx', $dst);
@@ -768,6 +758,11 @@ trait unix
         return $php;
     }
 
+    private static function hasBeforeMakeHook(string $stage): bool
+    {
+        return iterator_count(PackageLoader::getBeforeStageCallbacks('php', $stage)) > 0;
+    }
+
     /**
      * Recursively delete libtool/compiler build artifacts (*.lo, *.o, *.dep, *.la, .libs/) inside
      * an out-of-tree extension source root. Links themselves are left untouched.
@@ -906,6 +901,35 @@ trait unix
         }
     }
 
+    private function makeProgramTargets(TargetPackage $package, PackageInstaller $installer, PackageBuilder $builder, array $targets): void
+    {
+        if (!$targets) {
+            return;
+        }
+        $goals = implode(' ', $targets);
+        InteractiveTerm::setMessage('Building php: ' . ConsoleColor::yellow("make {$goals}"));
+        $vars = $this->makeVars($installer);
+        if ($targets === ['micro'] && $package->getBuildOption('with-micro-fake-cli', false)) {
+            $vars['EXTRA_CFLAGS'] = trim(($vars['EXTRA_CFLAGS'] ?? '') . ' -DPHP_MICRO_FAKE_CLI');
+        }
+        $makeArgs = UnixUtil::makeEnvVarString(array_filter($vars, static fn ($value) => trim($value) !== ''));
+        $shell = shell()->cd($package->getSourceDir());
+        if (!in_array('spc-embed', $targets, true)) {
+            $shell->setEnv($vars)->exec("make -j{$builder->concurrency} {$makeArgs} {$goals}");
+            return;
+        }
+
+        // Capture the program overrides before PHP defines libphp's own linker flags.
+        $rules = [];
+        foreach (array_keys($vars) as $key) {
+            $rules[] = 'cli cgi fpm: ' . $key . ' := $(' . $key . ')';
+        }
+        $rules[] = 'include Makefile';
+        $rules[] = 'spc-embed: $(OVERALL_TARGET)';
+        $input = implode(' ', array_map(escapeshellarg(...), $rules));
+        $shell->exec("printf '%s\\n' {$input} | {$makeArgs} make -j{$builder->concurrency} -f - {$goals}");
+    }
+
     /**
      * Make environment variables for php make.
      * This will call SPCConfigUtil to generate proper LDFLAGS and LIBS for static linking.
@@ -932,20 +956,5 @@ trait unix
             'EXTRA_LDFLAGS' => $config['ldflags'],
             'EXTRA_LIBS' => $libs,
         ]);
-    }
-
-    /**
-     * Convert make variables array to command line argument string.
-     * This is needed because make command line arguments have higher priority than environment variables.
-     */
-    private function makeVarsToArgs(array $vars): string
-    {
-        $args = [];
-        foreach ($vars as $key => $value) {
-            if (trim($value) !== '') {
-                $args[] = $key . '=' . escapeshellarg($value);
-            }
-        }
-        return implode(' ', $args);
     }
 }
