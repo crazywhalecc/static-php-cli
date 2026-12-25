@@ -217,6 +217,6 @@ If you customise `config/env.ini` or export environment variables in CI, update 
 | `SPC_LIBC=musl` | `SPC_TARGET=x86_64-linux-musl` |
 | `SPC_LIBC=glibc` | `SPC_TARGET=x86_64-linux-gnu.2.17` |
 
-`SPC_LIBC` no longer selects the compiler: v3 builds with `zig cc` on Linux by default. To keep using the musl-gcc toolchain of v2, set the environment variable `SPC_TOOLCHAIN='StaticPHP\Toolchain\MuslToolchain'`.
+On Linux, v3 uses `zig cc` by default, even for musl targets. The default `config/env.ini` sets `SPC_TARGET`, so changing `SPC_LIBC` has no effect. Set `SPC_TARGET` to choose the libc and `SPC_TOOLCHAIN` to override the compiler.
 
 New logging variables were also added (`SPC_ENABLE_LOG_FILE`, `SPC_LOGS_DIR`, `SPC_PRESERVE_LOGS`). Refer to [Environment Variables](/en/guide/env-vars) for details.
