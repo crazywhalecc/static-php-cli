@@ -215,6 +215,8 @@ If you customise `config/env.ini` or export environment variables in CI, update 
 | v2 | v3 |
 |---|---|
 | `SPC_LIBC=musl` | `SPC_TARGET=x86_64-linux-musl` |
-| `SPC_LIBC=gnu` | `SPC_TARGET=x86_64-linux-gnu.2.17` |
+| `SPC_LIBC=glibc` | `SPC_TARGET=x86_64-linux-gnu.2.17` |
+
+On Linux, v3 uses `zig cc` by default, even for musl targets. The default `config/env.ini` sets `SPC_TARGET`, so changing `SPC_LIBC` has no effect. Set `SPC_TARGET` to choose the libc and `SPC_TOOLCHAIN` to override the compiler.
 
 New logging variables were also added (`SPC_ENABLE_LOG_FILE`, `SPC_LOGS_DIR`, `SPC_PRESERVE_LOGS`). Refer to [Environment Variables](/en/guide/env-vars) for details.

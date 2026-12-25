@@ -215,6 +215,8 @@ packages: nghttp2,liblz4
 | v2 | v3 |
 |---|---|
 | `SPC_LIBC=musl` | `SPC_TARGET=x86_64-linux-musl` |
-| `SPC_LIBC=gnu` | `SPC_TARGET=x86_64-linux-gnu.2.17` |
+| `SPC_LIBC=glibc` | `SPC_TARGET=x86_64-linux-gnu.2.17` |
+
+在 Linux 上，v3 默认使用 `zig cc`，即使目标使用 musl 也是如此。默认的 `config/env.ini` 已设置 `SPC_TARGET`，因此更改 `SPC_LIBC` 不会生效。请用 `SPC_TARGET` 选择 libc，用 `SPC_TOOLCHAIN` 指定其他编译器。
 
 v3 还新增了若干日志相关变量（`SPC_ENABLE_LOG_FILE`、`SPC_LOGS_DIR`、`SPC_PRESERVE_LOGS`）。详情参见[环境变量](/zh/guide/env-vars)。
