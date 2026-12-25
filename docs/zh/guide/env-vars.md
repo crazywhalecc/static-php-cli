@@ -53,8 +53,20 @@ SPC_DEFAULT_CFLAGS="-O3"
 
 在 Unix 上，SPC 会在一次 `make` 调用中构建兼容的 CLI、CGI、FPM 和 embed 目标。
 `SPC_CONCURRENCY` 限制并发任务数，包括各个目标的链接任务。
-使用配置文件引导优化（PGO）时，各个 SAPI 会根据自己的性能数据单独调用 `make`。
+手动执行 LLVM PGO 时，SPC 会为每个 SAPI 的性能数据单独调用 `make`。[自动训练](./cli-reference#pgo)时，每轮编译都可以一起构建兼容的目标。
 
 `SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP` 仅为 libphp 添加额外的编译参数。
 在 Linux 上构建共享库时，如果 libtool 分别生成位置无关代码（PIC）目标文件和可执行程序的目标文件，SPC 会将这些参数用于 libphp 的 PIC 目标文件及其链接步骤。
 如果无法分开生成这两类目标文件，SPC 会使用指定的参数单独重新构建 libphp。共享扩展仍使用各自的编译参数。
+
+## PGO 训练环境 {#pgo-env}
+
+SPC 会将以下变量传给 `exec:` 指定的程序。[阶段钩子](../develop/build-lifecycle#pgo)可以通过 `$training->env` 获取这些变量。
+
+| 变量 | 值 |
+|---|---|
+| `SPC_PGO_PHP` | 插桩后的 PHP CLI 路径。 |
+| `SPC_PGO_FRANKENPHP` | 构建包含 FrankenPHP 或 `instrumentPgo` 钩子提供该程序时，值为 FrankenPHP 的路径。 |
+| `SPC_PGO_JIT` | 指定 `--pgo-jit` 时为 `1`，否则为 `0`。 |
+
+启动子进程时，请保留环境变量，其中包含训练用的 INI 路径、库搜索路径，以及 Clang 使用的 `LLVM_PROFILE_FILE`。等待各进程正常退出，以便它们写入性能数据。

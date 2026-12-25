@@ -58,8 +58,20 @@ SPC_DEFAULT_CFLAGS="-O3"
 
 On Unix, SPC passes compatible CLI, CGI, FPM and embed targets to one `make` invocation.
 `SPC_CONCURRENCY` limits the number of simultaneous jobs, including the individual links.
-Profile-guided builds keep separate make invocations for each SAPI's profile.
+Manual LLVM PGO builds run `make` separately for each SAPI profile. [Automatic training](./cli-reference#pgo) can build compatible targets together in each pass.
 
 `SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS_LIBPHP` adds compiler flags only to libphp.
 For shared Linux builds where libtool produces separate PIC and executable objects, SPC applies these flags to the PIC objects used by libphp and to its link.
 If the objects cannot be separated, SPC rebuilds libphp with the requested flags. Shared extensions keep their own flags.
+
+## PGO training environment {#pgo-env}
+
+SPC passes these variables to `exec:` workloads and exposes them to [stage hooks](../develop/build-lifecycle#pgo) through `$training->env`.
+
+| Variable | Value |
+|---|---|
+| `SPC_PGO_PHP` | Path to the instrumented PHP CLI. |
+| `SPC_PGO_FRANKENPHP` | Path to FrankenPHP when built or supplied by an `instrumentPgo` hook. |
+| `SPC_PGO_JIT` | `1` with `--pgo-jit`, otherwise `0`. |
+
+Preserve the environment when starting child processes. It includes the training INI paths, library search path and, for Clang, `LLVM_PROFILE_FILE`. Wait for each process to exit cleanly so it writes its profile.

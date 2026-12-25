@@ -146,6 +146,8 @@ class php extends TargetPackage
         $package->addBuildOption('with-sysconfdir', null, InputOption::VALUE_REQUIRED, 'Set the sysconfdir (e.g. /etc/php-zts) used by configure (not available on Windows)');
         $package->addBuildOption('with-hardcoded-ini', 'I', InputOption::VALUE_IS_ARRAY | InputOption::VALUE_REQUIRED, 'Patch PHP source code, inject hardcoded INI');
         $package->addBuildOption('enable-zts', null, null, 'Enable thread safe support');
+        $package->addBuildOption('pgo-train', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Train and rebuild PHP on Unix. Repeat for zend, homebrew:SCRIPT, windows:DIR, hello, symfony:DIR, embed, SCRIPT, exec:FILE or hooks');
+        $package->addBuildOption('pgo-jit', null, null, 'Use tracing JIT and raised limits during automatic PGO training');
         $package->addBuildOption('no-smoke-test', null, InputOption::VALUE_OPTIONAL, 'Disable smoke test for specific SAPIs, or all if no value provided', false);
 
         // phpmicro build options
@@ -265,6 +267,18 @@ class php extends TargetPackage
     #[Validate]
     public function validate(Package $package): void
     {
+        if ($package instanceof TargetPackage && $package->getName() === 'php') {
+            $workloads = $package->getBuildOption('pgo-train');
+            if ($workloads && (!SystemTarget::isUnix() || SystemTarget::getTargetOS() !== PHP_OS_FAMILY || SystemTarget::getAutoconfHostTriple() !== null)) {
+                throw new WrongUsageException('Automatic PHP PGO requires a native Unix build.');
+            }
+            if ($workloads && $package->getBuildOption('maintainer-skip-build')) {
+                throw new WrongUsageException('Cannot train PGO while reusing an existing PHP core.');
+            }
+            if ($package->getBuildOption('pgo-jit') && (!$workloads || $package->getBuildOption('disable-opcache-jit'))) {
+                throw new WrongUsageException('--pgo-jit requires --pgo-train and a JIT-enabled PHP build.');
+            }
+        }
         // frankenphp
         if ($package->getName() === 'frankenphp' && $package instanceof TargetPackage) {
             if (!$package->getBuildOption('enable-zts')) {
@@ -371,6 +385,9 @@ class php extends TargetPackage
             return;
         }
         if (SystemTarget::isUnix()) {
+            if ($this->training !== null) {
+                $this->optimizePhp($package, $installer);
+            }
             if ($installer->interactive) {
                 InteractiveTerm::indicateProgress('Running PHP smoke tests');
             }

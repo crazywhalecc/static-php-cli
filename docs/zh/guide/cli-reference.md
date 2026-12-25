@@ -97,6 +97,8 @@ spc build:php <extensions> [options]
 | `--no-strip`                         |      | 保留调试符号，不精简二进制                                          |
 | `--with-upx-pack`                    |      | 用 UPX 压缩产物（需先 `spc install-pkg upx`；仅 Linux 和 Windows） |
 | `--disable-opcache-jit`              |      | 禁用 OPcache JIT                                         |
+| `--pgo-train=<workload>`             |      | 在 Unix 上原生构建时[训练并重新编译 PHP](#pgo)。可重复指定以组合多个工作负载。 |
+| `--pgo-jit`                          |      | 在自动 PGO 训练期间启用跟踪式 JIT 并提高相关限制。                    |
 | `--with-config-file-path=<path>`     |      | PHP 查找 `php.ini` 的目录（默认：`/usr/local/etc/php`）          |
 | `--with-config-file-scan-dir=<path>` |      | PHP 扫描追加 `.ini` 文件的目录（默认：`/usr/local/etc/php/conf.d`）  |
 | `--with-hardcoded-ini=<k=v>`         | `-I` | 编译时将 INI 配置硬编码进二进制（可重复使用）                              |
@@ -106,6 +108,44 @@ spc build:php <extensions> [options]
 | `--with-packages=<list>`             |      | 额外安装的包                                                 |
 | `--no-download`                      |      | 跳过下载步骤（使用已有缓存）                                         |
 | `--build-shared=<list>`              | `-D` | 指定编译为共享 `.so` / `.dll` 的扩展                             |
+
+### 性能剖析引导优化（PGO） {#pgo}
+
+SPC 先编译带插桩的 PHP，按指定顺序运行各个工作负载，再根据收集到的性能数据重新编译所选的 SAPI。
+可以先运行 Zend 基准测试，再添加一个覆盖应用常用操作的脚本。
+
+```bash
+spc build:php "opcache" --build-cli --pgo-train=zend
+spc build:php "opcache" --build-cli --pgo-train=zend --pgo-train=./train.php --pgo-jit
+```
+
+请在 Unix 上使用 GCC 或 Clang 及其性能分析运行库进行原生构建。使用 Clang 时，还需将版本匹配的 `llvm-profdata` 加入 `PATH`。
+在 x86-64 和 AArch64 上使用 GCC 16+ 编译 PHP 8.6+ 时，SPC 会传入 `--disable-gcc-global-regs`，以便 PHP 选择尾调用虚拟机。使用 Clang 时沿用 PHP 的虚拟机检测逻辑。
+训练需要重新编译 PHP，不能与 `--maintainer-skip-build` 同时使用。
+`--pgo-jit` 要求构建时启用 JIT。它仅在训练用的临时 INI 配置中设置 128 MiB 的 JIT 缓冲区并提高跟踪限制。
+
+| 工作负载 | SPC 执行的操作 |
+|---|---|
+| `zend` 或 `./train.php` | 分别在启用和禁用 CLI OPcache 时运行一次 `Zend/bench.php` 或你的 PHP 脚本。 |
+| `homebrew:./pgo_script.php` | 在每种 OPcache 模式下运行一次 Zend 基准测试和三次 [Shivam Mathur 的 Homebrew PHP tap 脚本](https://github.com/shivammathur/homebrew-php/blob/496ecaba77b21c6c78bad730e1747d9546aee359/Scripts/pgo_script.php)。 |
+| `windows:./pgo01org` | 使用 PHP 本地 HTTP 服务器运行应用了 [PHP Windows SDK 补丁](https://github.com/php/php-sdk-binary-tools/tree/php-sdk-2.9.0/pgo/cases/pgo01org/patches)的 [Intel 测试套件](https://github.com/intel/php_pgo_training_scripts)，在每种 OPcache 模式下发送 12 次请求。 |
+| `hello` | 在 FrankenPHP 的普通模式和 Worker 模式下各发送 30,000 次 Hello World 请求。 |
+| `symfony:./demo` | 在 FrankenPHP 的普通模式和 Worker 模式下各运行 30 轮，每轮访问 Symfony Demo 的十个路由。 |
+| `embed` | 通过链接共享库 `libphp` 的小型 C 程序运行 Zend 基准测试。 |
+| `exec:./run.sh` | 使用[训练环境](./env-vars#pgo-env)运行一次你指定的可执行文件。 |
+| `hooks` | 在 `trainPgo` 阶段执行自定义[阶段钩子](../develop/build-lifecycle#pgo)。 |
+
+请提供可信的本地文件，并在构建时包含所需扩展。Windows 测试用例需要 `mbstring`、`mysqli`、SDK 补丁，以及已填充测试数据、可随时丢弃的 MySQL 或 MariaDB 数据库。**该套件的 `init.php` 会删除配置中指定的数据库。** SPC 不会运行此脚本。
+
+使用 FrankenPHP 时，请指定 `--build-frankenphp --enable-zts`。为 [Symfony Demo](https://github.com/symfony/demo#installation) 安装 Composer 依赖，使用支持 Worker 模式的 Symfony Runtime，并准备好生产环境静态资源和 SQLite 示例数据库。`symfony:` 后填写项目根目录。
+
+```bash
+spc build:php "ctype,dom,filter,iconv,intl,mbstring,opcache,pdo_sqlite,session,tokenizer,xml" \
+  --build-cli --build-frankenphp --enable-zts \
+  --pgo-train=zend --pgo-train=hello --pgo-train=symfony:./demo
+```
+
+使用 GCC 同时构建 CLI 和共享库 `libphp` 时，需要分别训练两者。可以将 `zend` 与 `hello` 或 `symfony:./demo` 搭配使用。没有 FrankenPHP 时，可以组合使用 `zend` 和 `embed`。
 
 ### micro 专用选项 {#micro-options}
 
@@ -229,6 +269,11 @@ spc craft [path/to/craft.yml]
 ```
 
 未指定路径时，使用当前工作目录下的 `craft.yml`。配置格式参见 [craft.yml 配置](../develop/craft-yml)。
+
+若要[自动执行 PGO](#pgo)，请在 [craft.yml](../develop/craft-yml#pgo) 中设置 `build-options.pgo-train`。
+若要手动使用 LLVM 收集性能数据，请先执行 `spc craft --pgi`，运行插桩后的程序进行训练，再执行 `spc craft --pgo`。
+如需进一步收集上下文相关的性能数据，请执行 `spc craft --cs-pgi`，再次训练后重新执行 `spc craft --pgo`。
+使用这些手动命令时，请勿设置 `pgo-train` 和 `pgo-jit`。
 
 ## doctor
 

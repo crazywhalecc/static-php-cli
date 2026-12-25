@@ -7,14 +7,56 @@ namespace Package\Target\php;
 use StaticPHP\Attribute\Package\AfterStage;
 use StaticPHP\Attribute\Package\BeforeStage;
 use StaticPHP\Attribute\Package\ConditionalOn;
+use StaticPHP\Attribute\Package\Stage;
 use StaticPHP\Attribute\PatchDescription;
+use StaticPHP\Exception\PatchException;
 use StaticPHP\Exception\WrongUsageException;
+use StaticPHP\Package\PackageInstaller;
 use StaticPHP\Package\TargetPackage;
+use StaticPHP\Util\FileSystem;
 use StaticPHP\Util\Pgo\PgoContext;
+use StaticPHP\Util\Pgo\PgoTraining;
 use StaticPHP\Util\SourcePatcher;
 
 trait pgo
 {
+    #[Stage]
+    #[PatchDescription('Flush instrumented PHP profiles before FrankenPHP returns to Go')]
+    public function instrumentPgo(TargetPackage $package, PgoTraining $training): void
+    {
+        if (!isset($training->env['SPC_PGO_FRANKENPHP'])) {
+            $package->runStage('makeForUnix');
+            return;
+        }
+
+        // Go skips libc atexit. Keep main.c's original call count and line numbers for GCC.
+        $main = "{$training->source}/main/main.c";
+        $original = FileSystem::readFile($main);
+        $patched = str_replace('php_module_shutdown();', 'extern void spc_pgo_shutdown(void); spc_pgo_shutdown();', $original, $count);
+        if ($count !== 1) {
+            throw new PatchException('PGO', 'Cannot locate PHP module shutdown for FrankenPHP training.');
+        }
+        $patched .= "\n__attribute__((noinline)) void spc_pgo_shutdown(void) { php_module_shutdown(); {$training->dumpCall()} }\n";
+        $restore = static function () use ($main, $original, $patched): void {
+            if (is_file($main) && FileSystem::readFile($main) === $patched) {
+                FileSystem::writeFile($main, $original);
+            }
+        };
+        register_shutdown_function($restore);
+        try {
+            FileSystem::writeFile($main, $patched);
+            $package->runStage('makeForUnix');
+        } finally {
+            $restore();
+        }
+    }
+
+    #[Stage]
+    public function trainPgo(PgoTraining $training): void
+    {
+        $training->train();
+    }
+
     #[ConditionalOn(PgoContext::class)]
     #[BeforeStage('php', [self::class, 'buildconfForUnix'], 'php')]
     #[PatchDescription('Inject __llvm_profile_write_file() flush at php/frankenphp shutdown for instrumented builds')]
@@ -112,6 +154,28 @@ trait pgo
     {
         $pgo->applyEnvFor('frankenphp');
         logger()->info("PGO {$pgo->mode}: applying flags for frankenphp");
+    }
+
+    private function optimizePhp(TargetPackage $package, PackageInstaller $installer): void
+    {
+        // At postInstall the real server, phpize modules and versioned libphp are all available.
+        $training = $this->training;
+        try {
+            $training->prepare($installer);
+            $package->runStage('trainPgo', [PgoTraining::class => $training]);
+            $training->useProfile();
+            $package->runStage('makeForUnix');
+            if ($installer->isPackageResolved('php-embed')) {
+                // install-headers replaced the compatibility macros added for phpize.
+                $this->installRemovedMacroCompatHeader();
+            }
+            if (getenv('SPC_CMD_VAR_PHP_EMBED_TYPE') !== 'shared') {
+                $installer->getTargetPackage('frankenphp')?->runStage('buildFrankenphpForUnix');
+            }
+        } finally {
+            $this->training = null;
+            FileSystem::removeDir($training->dir);
+        }
     }
 
     private function pgoBeforeSapiMake(PgoContext $pgo, TargetPackage $package, string $sapi): void

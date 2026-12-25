@@ -27,6 +27,7 @@ use StaticPHP\Util\DirDiff;
 use StaticPHP\Util\FileSystem;
 use StaticPHP\Util\GlobalEnvManager;
 use StaticPHP\Util\InteractiveTerm;
+use StaticPHP\Util\Pgo\PgoTraining;
 use StaticPHP\Util\SharedLibraryUtil;
 use StaticPHP\Util\SourcePatcher;
 use StaticPHP\Util\SPCConfigUtil;
@@ -35,6 +36,8 @@ use ZM\Logger\ConsoleColor;
 
 trait unix
 {
+    private ?PgoTraining $training = null;
+
     #[BeforeStage('php', [self::class, 'buildconfForUnix'], 'php')]
     #[PatchDescription('Patch SPC_MICRO_PATCHES defined patches (e.g. cli_checks, disable_huge_page)')]
     #[PatchDescription('Patch configure.ac for musl and musl-toolchain')]
@@ -152,9 +155,12 @@ trait unix
         }
         // perform enable cli options
         // PHP >= 8.6 links the CLI objects into libphp for do_php_cli()
-        $cli = $installer->isPackageResolved('php-cli')
+        $cli = $this->training !== null || $installer->isPackageResolved('php-cli')
             || ($version_id >= 80600 && $installer->isPackageResolved('php-embed'));
         $args[] = $cli ? '--enable-cli' : '--disable-cli';
+        if ($this->training?->disableGccGlobalRegs && !str_contains($cmd, '--disable-gcc-global-regs')) {
+            $args[] = '--disable-gcc-global-regs';
+        }
         $args[] = $installer->isPackageResolved('php-fpm')
             ? '--enable-fpm' . ($installer->isPackageResolved('libacl') ? ' --with-fpm-acl' : '')
             : '--disable-fpm';
@@ -278,6 +284,10 @@ trait unix
             'fpm' => 'makeFpmForUnix',
         ], static fn ($sapi) => $installer->isPackageResolved('php-' . $sapi), ARRAY_FILTER_USE_KEY);
         $micro = $installer->isPackageResolved('php-micro');
+        if ($this->training?->instrumenting()) {
+            $programs = ['cli' => 'makeCliForUnix'];
+            $micro = false;
+        }
         $embed = $installer->isPackageResolved('php-embed');
         $targets = array_keys($programs);
 
@@ -311,7 +321,11 @@ trait unix
         $start = microtime(true);
         $this->makeProgramTargets($package, $installer, $builder, $targets);
 
-        if ($deploy) {
+        if ($this->training?->instrumenting() && !$installer->isPackageResolved('php-cli')) {
+            // A separate embed build can clean the CLI from the source tree.
+            FileSystem::copy("{$package->getSourceDir()}/sapi/cli/php", $this->training->php);
+            chmod($this->training->php, 0755);
+        } elseif ($deploy) {
             $builder->deployBinary("{$package->getSourceDir()}/sapi/cli/php", BUILD_BIN_PATH . '/php');
             $package->setOutput('Binary path for cli SAPI', BUILD_BIN_PATH . '/php');
         }
@@ -622,9 +636,26 @@ trait unix
         }
 
         if (!$skip_build) {
+            if ($workloads = $package->getBuildOption('pgo-train')) {
+                $dir = BUILD_ROOT_PATH . '/pgo-' . bin2hex(random_bytes(6));
+                $this->training = new PgoTraining(
+                    $package->getSourceDir(),
+                    $dir,
+                    $workloads,
+                    $installer->isPackageResolved('frankenphp'),
+                    self::getPHPVersionID(),
+                    (bool) $package->getBuildOption('pgo-jit'),
+                    $installer->isPackageResolved('php-cli'),
+                );
+                register_shutdown_function(static fn () => FileSystem::removeDir($dir));
+            }
             $package->runStage([$this, 'buildconfForUnix']);
             $package->runStage([$this, 'configureForUnix']);
-            $package->runStage([$this, 'makeForUnix']);
+            if ($this->training !== null) {
+                $package->runStage('instrumentPgo', [PgoTraining::class => $this->training]);
+            } else {
+                $package->runStage([$this, 'makeForUnix']);
+            }
         }
 
         // shared extensions build before frankenphp so their undefined references are
@@ -987,6 +1018,7 @@ trait unix
         $extra_ldflags_program = deduplicate_flags(clean_spaces("{$config['ldflags']} {$static} {$pie} {$extra_ldflags_program_env}"));
 
         return array_filter([
+            'PROF_FLAGS' => $this->training?->flags,
             'EXTRA_CFLAGS' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS'),
             'EXTRA_CXXFLAGS' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CXXFLAGS'),
             'EXTRA_LDFLAGS' => $extra_ldflags,

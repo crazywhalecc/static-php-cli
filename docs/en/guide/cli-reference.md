@@ -97,6 +97,8 @@ These flags apply only to the combined `build:php` target. To build a specific S
 | `--no-strip`                         |       | Keep debug symbols; do not strip the binary                                                            |
 | `--with-upx-pack`                    |       | Compress the output binary with UPX (install first with `spc install-pkg upx`; Linux and Windows only) |
 | `--disable-opcache-jit`              |       | Disable OPcache JIT                                                                                    |
+| `--pgo-train=<workload>`             |       | [Train and rebuild PHP](#pgo) on native Unix builds. Repeat to combine workloads.                       |
+| `--pgo-jit`                          |       | Use tracing JIT with higher limits during automatic PGO training.                                      |
 | `--with-config-file-path=<path>`     |       | Directory where PHP looks for `php.ini` (default: `/usr/local/etc/php`)                                |
 | `--with-config-file-scan-dir=<path>` |       | Directory PHP scans for additional `.ini` files (default: `/usr/local/etc/php/conf.d`)                 |
 | `--with-hardcoded-ini=<k=v>`         | `-I`  | Bake an INI setting into the binary at compile time (repeatable)                                       |
@@ -106,6 +108,44 @@ These flags apply only to the combined `build:php` target. To build a specific S
 | `--with-packages=<list>`             |       | Additional packages to install alongside the build                                                     |
 | `--no-download`                      |       | Skip the download step (use existing cached files)                                                     |
 | `--build-shared=<list>`              | `-D`  | Extensions to compile as shared `.so` / `.dll` instead of static                                       |
+
+### Profile-guided optimization {#pgo}
+
+SPC builds an instrumented PHP, runs the workloads in order, then rebuilds the requested SAPIs with the collected profiles.
+Start with the Zend benchmark, or add a script that exercises your application.
+
+```bash
+spc build:php "opcache" --build-cli --pgo-train=zend
+spc build:php "opcache" --build-cli --pgo-train=zend --pgo-train=./train.php --pgo-jit
+```
+
+Use a native Unix build with GCC or Clang and its profiling runtime. Clang also needs a matching `llvm-profdata` on `PATH`.
+On x86-64 and AArch64 with GCC 16+ and PHP 8.6+, SPC passes `--disable-gcc-global-regs` so PHP can select the tail-call VM. Clang uses PHP's normal VM detection.
+Training requires a fresh PHP build and cannot be combined with `--maintainer-skip-build`.
+`--pgo-jit` requires a JIT-enabled build. It sets a 128 MiB JIT buffer and raises trace limits in the temporary training INI only.
+
+| Workload | What SPC runs |
+|---|---|
+| `zend` or `./train.php` | `Zend/bench.php` or your PHP script, once with CLI OPcache enabled and once with it disabled. |
+| `homebrew:./pgo_script.php` | Zend once and [Shivam Mathur's Homebrew PHP tap script](https://github.com/shivammathur/homebrew-php/blob/496ecaba77b21c6c78bad730e1747d9546aee359/Scripts/pgo_script.php) three times per OPcache mode. |
+| `windows:./pgo01org` | [Intel's suite](https://github.com/intel/php_pgo_training_scripts) with the [PHP Windows SDK patches](https://github.com/php/php-sdk-binary-tools/tree/php-sdk-2.9.0/pgo/cases/pgo01org/patches), served locally by PHP for 12 requests per OPcache mode. |
+| `hello` | 30,000 Hello World requests in each FrankenPHP mode (regular and worker). |
+| `symfony:./demo` | 30 rounds of ten Symfony Demo routes in each FrankenPHP mode (regular and worker). |
+| `embed` | The Zend benchmark through shared `libphp` using a small C program. |
+| `exec:./run.sh` | Your executable once with the [training environment](./env-vars#pgo-env). |
+| `hooks` | Custom [stage hooks](../develop/build-lifecycle#pgo) on `trainPgo`. |
+
+Supply trusted local files and include the extensions they need. The Windows case needs `mbstring`, `mysqli`, the SDK patches and a populated, disposable MySQL or MariaDB database. **The suite's `init.php` drops its configured database.** SPC does not run it.
+
+For FrankenPHP, select `--build-frankenphp --enable-zts`. Prepare [Symfony Demo](https://github.com/symfony/demo#installation) with Composer dependencies, a worker-aware Symfony Runtime, production assets and the sample SQLite database. Point `symfony:` at the project root.
+
+```bash
+spc build:php "ctype,dom,filter,iconv,intl,mbstring,opcache,pdo_sqlite,session,tokenizer,xml" \
+  --build-cli --build-frankenphp --enable-zts \
+  --pgo-train=zend --pgo-train=hello --pgo-train=symfony:./demo
+```
+
+When building both CLI and shared `libphp` with GCC, train both binaries. Pair `zend` with `hello` or `symfony:./demo`, or use `zend` and `embed` without FrankenPHP.
 
 ### micro Options {#micro-options}
 
@@ -229,6 +269,11 @@ spc craft [path/to/craft.yml]
 ```
 
 If no path is given, `craft.yml` in the current working directory is used. See [craft.yml configuration](../develop/craft-yml) for the file format.
+
+For [automatic PGO](#pgo), set `build-options.pgo-train` in [craft.yml](../develop/craft-yml#pgo).
+For manual LLVM profiling, run `spc craft --pgi`, exercise the instrumented binaries, then run `spc craft --pgo`.
+For an additional context-sensitive pass, run `spc craft --cs-pgi`, train again, then repeat `spc craft --pgo`.
+Omit `pgo-train` and `pgo-jit` when using these manual commands.
 
 ## doctor
 

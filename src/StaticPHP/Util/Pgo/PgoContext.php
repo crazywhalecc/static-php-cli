@@ -68,6 +68,9 @@ final class PgoContext
         if ($picked === null) {
             return null;
         }
+        if (!empty($build_options['pgo-train'])) {
+            throw new WrongUsageException('Automatic pgo-train cannot be combined with --pgi, --cs-pgi or --pgo.');
+        }
         $mode = match ($picked) {
             'pgi' => self::MODE_INSTRUMENT,
             'cs-pgi' => self::MODE_CS_INSTRUMENT,
