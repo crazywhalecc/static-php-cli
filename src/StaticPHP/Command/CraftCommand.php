@@ -236,7 +236,11 @@ class CraftCommand extends BaseCommand
         // post-parse: parse php-version field to download options
         if (isset($craft['php-version'])) {
             $craft['download-options']['with-php'] = strval($craft['php-version']);
-            $craft['download-options']['ignore-cache'] = (($craft['download-options']['ignore-cache'] ?? false) === true ? true : 'php-src');
+            // php-src must be re-checked against the requested version, keep what the user asked to ignore
+            $ignore_cache = array_key_exists('ignore-cache', $craft['download-options']) ? $craft['download-options']['ignore-cache'] : false;
+            if ($ignore_cache !== true && $ignore_cache !== null) {
+                $craft['download-options']['ignore-cache'] = implode(',', array_unique([...parse_comma_list($ignore_cache ?: []), 'php-src']));
+            }
         }
 
         // extra-env
