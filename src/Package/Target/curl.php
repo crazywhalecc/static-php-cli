@@ -28,6 +28,7 @@ class curl
             FileSystem::replaceFileRegex("{$lib->getSourceDir()}/CMakeLists.txt", '/NOT COREFOUNDATION_FRAMEWORK/m', 'FALSE');
             FileSystem::replaceFileRegex("{$lib->getSourceDir()}/CMakeLists.txt", '/NOT SYSTEMCONFIGURATION_FRAMEWORK/m', 'FALSE');
             FileSystem::replaceFileRegex("{$lib->getSourceDir()}/CMakeLists.txt", '/NOT CORESERVICES_FRAMEWORK/m', 'FALSE');
+            FileSystem::replaceFileStr("{$lib->getSourceDir()}/lib/vtls/openssl.c", '#if !defined(OPENSSL_NO_ENGINE)', '#if 0 && !defined(OPENSSL_NO_ENGINE)');
         }
         return true;
     }
