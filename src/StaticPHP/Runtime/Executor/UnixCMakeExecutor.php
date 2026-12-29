@@ -307,9 +307,19 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-set(CMAKE_C_STANDARD_INCLUDE_DIRECTORIES "{$include}")
-set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "{$include}")
 CMAKE;
+        // Makes the buildroot headers visible to every source file. CMake emits the standard
+        // include directories with -isystem, and Apple clang searches /usr/local/include
+        // before them: on Intel macOS, the headers of Homebrew then win over the ones spc
+        // built, and packages are compiled against them (issue #1289). With -I, the
+        // buildroot is searched before any system directory.
+        if (PHP_OS_FAMILY === 'Darwin') {
+            $toolchain .= "\nstring(APPEND CMAKE_C_FLAGS \" -I{$include}\")";
+            $toolchain .= "\nstring(APPEND CMAKE_CXX_FLAGS \" -I{$include}\")";
+        } else {
+            $toolchain .= "\nset(CMAKE_C_STANDARD_INCLUDE_DIRECTORIES \"{$include}\")";
+            $toolchain .= "\nset(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES \"{$include}\")";
+        }
         // pin AR/RANLIB so cmake uses zig-ar/zig-ranlib instead of system /usr/bin/ranlib (zig archives need it)
         if (PHP_OS_FAMILY === 'Linux') {
             $ar = getenv('SPC_DEFAULT_AR') ?: getenv('AR') ?: 'ar';
@@ -325,10 +335,8 @@ CMAKE;
                 $toolchain .= "\nset(CMAKE_CXX_STANDARD_LIBRARIES_INIT \"{$runtimeLibs}\")";
             }
         }
-        // Homebrew on Intel macOS installs into /usr/local, which sits on the compiler's
-        // default search path, so find_* resolves host headers ahead of the ones spc
-        // installed in buildroot and packages end up compiled against them (issue #1289).
-        // Ignoring the prefix keeps cmake's searches inside the buildroot on Darwin.
+        // Homebrew on Intel macOS installs into /usr/local: ignoring the prefix keeps the
+        // find_* searches of cmake inside the buildroot on Darwin (issue #1289).
         if (PHP_OS_FAMILY === 'Darwin') {
             $toolchain .= "\nif(CMAKE_VERSION VERSION_GREATER_EQUAL 3.23)\n  set(CMAKE_IGNORE_PREFIX_PATH \"/usr/local\")\nendif()";
         }
